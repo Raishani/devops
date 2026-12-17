@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Maestro Keycloak</title>
+<meta name="description" content="Knowledge transfer for the AI Maestro Keycloak setup: where the files live, how it is deployed on EKS, the bff-realm configuration, Okta federation, event webhooks, the custom image, runbooks and review findings.">
+<style>
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #f0f1ee;
+  --text: #1c1f24;
+  --muted: #5b616b;
+  --border: #d9dcdf;
+  --accent: #1d4ed8;
+  --code-bg: #eef0f2;
+  --c-dev: #0369a1;
+  --c-stage: #7c3aed;
+  --c-prod: #c2410c;
+  --c-neutral: #64748b;
+  --c-kc: #0f766e;
+  --sev-high: #b91c1c;
+  --sev-med: #b45309;
+  --sev-low: #4b5563;
+  --sev-high-bg: #fdecec;
+  --sev-med-bg: #fdf3e3;
+  --sev-low-bg: #eef0f2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111316;
+    --surface: #1a1d22;
+    --surface-2: #22262c;
+    --text: #e6e8eb;
+    --muted: #9ba2ac;
+    --border: #2f343b;
+    --accent: #7aa2ff;
+    --code-bg: #262a31;
+    --c-dev: #38bdf8;
+    --c-stage: #a78bfa;
+    --c-prod: #fb923c;
+    --c-neutral: #94a3b8;
+    --c-kc: #2dd4bf;
+    --sev-high: #f87171;
+    --sev-med: #fbbf24;
+    --sev-low: #9ca3af;
+    --sev-high-bg: #3a1d1d;
+    --sev-med-bg: #3a2e17;
+    --sev-low-bg: #262a31;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111316;
+  --surface: #1a1d22;
+  --surface-2: #22262c;
+  --text: #e6e8eb;
+  --muted: #9ba2ac;
+  --border: #2f343b;
+  --accent: #7aa2ff;
+  --code-bg: #262a31;
+  --c-dev: #38bdf8;
+  --c-stage: #a78bfa;
+  --c-prod: #fb923c;
+  --c-neutral: #94a3b8;
+  --c-kc: #2dd4bf;
+  --sev-high: #f87171;
+  --sev-med: #fbbf24;
+  --sev-low: #9ca3af;
+  --sev-high-bg: #3a1d1d;
+  --sev-med-bg: #3a2e17;
+  --sev-low-bg: #262a31;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.86em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); }
+h2 { font-size: 1.45rem; margin: 0 0 0.6rem; padding-top: 0.5rem; line-height: 1.25; }
+h3 { font-size: 1.08rem; margin: 1.6rem 0 0.5rem; line-height: 1.25; }
+p { margin: 0.5rem 0 0.8rem; }
+ul, ol { padding-left: 1.3rem; }
+li { margin: 0.2rem 0; }
+
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+header.top { max-width: 1320px; margin: 0 auto; padding: 36px 24px 12px; }
+header.top h1 { font-size: 1.9rem; margin: 0 0 6px; line-height: 1.2; }
+header.top .lede { color: var(--muted); max-width: 860px; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.chip { display: inline-block; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 0.8rem; color: var(--muted); }
+
+nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; padding: 8px 0 24px; font-size: 0.88rem; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; }
+nav.toc li { margin: 0; }
+nav.toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--border); color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a.active { color: var(--text); border-left-color: var(--accent); }
+.theme-btn { margin: 0 0 12px 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 0.8rem; cursor: pointer; }
+
+main section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px 26px; margin-bottom: 22px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.86rem; }
+
+.table-wrap { overflow-x: auto; margin: 0.6rem 0 1rem; border: 1px solid var(--border); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0.8rem 0 1rem; }
+.card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); }
+.card .k { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.card .v { font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.card .d { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+
+.callout { border-left: 4px solid var(--accent); background: var(--surface-2); padding: 10px 14px; border-radius: 6px; margin: 0.8rem 0; }
+.callout.warn { border-left-color: var(--sev-med); }
+.callout.bad { border-left-color: var(--sev-high); }
+
+.sev { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.sev.high { color: var(--sev-high); background: var(--sev-high-bg); }
+.sev.med { color: var(--sev-med); background: var(--sev-med-bg); }
+.sev.low { color: var(--sev-low); background: var(--sev-low-bg); }
+
+.env { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.env.dev { color: var(--c-dev); }
+.env.stage { color: var(--c-stage); }
+.env.prod { color: var(--c-prod); }
+
+/* architecture diagram */
+.diagram { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); margin: 0.8rem 0; }
+.diagram svg { display: block; width: 100%; min-width: 900px; height: auto; }
+.diagram .box { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.diagram .box.kc { stroke: var(--c-kc); stroke-width: 1.6; }
+.diagram .t { fill: var(--text); font-size: 12.5px; font-weight: 650; }
+.diagram .s { fill: var(--muted); font-size: 10.5px; }
+.diagram .lbl { fill: var(--muted); font-size: 10.5px; font-style: italic; }
+.diagram .dev { fill: var(--c-dev); }
+.diagram .stage { fill: var(--c-stage); }
+.diagram .prod { fill: var(--c-prod); }
+.diagram .kcf { fill: var(--c-kc); stroke: var(--c-kc); }
+.diagram .nf { fill: var(--c-neutral); stroke: var(--c-neutral); }
+.diagram path.a { fill: none; stroke-width: 1.6; }
+.diagram path.a.n { stroke: var(--c-neutral); }
+.diagram path.a.k { stroke: var(--c-kc); }
+.diagram path.dash { stroke-dasharray: 5 4; }
+.diagram .cluster { fill: none; stroke: var(--c-neutral); stroke-width: 1.3; stroke-dasharray: 4 3; }
+.diagram .group { fill: none; stroke: var(--border); stroke-width: 1.2; }
+.diagram .bar { stroke: none; }
+
+.timeline { list-style: none; padding: 0; margin: 0.6rem 0; border-left: 2px solid var(--border); }
+.timeline li { position: relative; padding: 2px 0 10px 18px; }
+.timeline li::before { content: ""; position: absolute; left: -6px; top: 9px; width: 10px; height: 10px; border-radius: 50%; background: var(--c-kc); }
+.timeline .when { font-weight: 650; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 0 16px; gap: 0; }
+  header.top { padding: 24px 16px 8px; }
+  nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); margin-bottom: 16px; padding: 10px 0; }
+  main section { padding: 18px 16px; }
+}
+@media print {
+  nav.toc, .theme-btn { display: none; }
+  .layout { grid-template-columns: 1fr; }
+  main section { break-inside: avoid-page; border: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>AI Maestro Workbench: Keycloak KT</h1>
+  <p class="lede">How sign-in works for the Workbench. Covers where the Keycloak files live, how Keycloak runs on EKS, what is in <code>bff-realm</code>, how it federates to Okta, how it pushes user events to the backend, and the custom image it runs. Sources: the files in <code>/root/keycloak</code> on the utility jumpbox, the live objects on <code>aimw-dev-eks-cluster</code>, ECR, Secrets Manager, and the auth docs and code in the backend and frontend repos. All read on 2026-10-27. Secret values were masked while reading and none appear here.</p>
+  <div class="meta-row">
+    <span class="chip">Keycloak 26.6.3 + keycloak-events 0.60</span>
+    <span class="chip">Runs on: aimw-prod-eks-cluster / namespace keycloak</span>
+    <span class="chip">Realm: bff-realm</span>
+    <span class="chip">Upstream IdP: Okta (genpact.okta-emea.com)</span>
+    <span class="chip">Companions: AIMW-INFRA-KT.html · AIMW-APP-DEPLOYMENT-KT.html</span>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
+  <ol>
+    <li><a href="#glance">1. At a glance</a></li>
+    <li><a href="#arch">2. Architecture</a></li>
+    <li><a href="#where">3. Where everything lives</a></li>
+    <li><a href="#manifest">4. The Deployment, line by line</a></li>
+    <li><a href="#realm">5. The realm: bff-realm</a></li>
+    <li><a href="#login">6. Login flow</a></li>
+    <li><a href="#events">7. Event webhooks to the backend</a></li>
+    <li><a href="#image">8. The custom image</a></li>
+    <li><a href="#history">9. How it got here</a></li>
+    <li><a href="#runbooks">10. Runbooks</a></li>
+    <li><a href="#trouble">11. Troubleshooting</a></li>
+    <li><a href="#findings">12. Review findings</a></li>
+    <li><a href="#refs">13. Related docs</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- ================================================================ -->
+<section id="glance">
+<h2>1. At a glance</h2>
+<div class="callout warn"><strong>Update: Keycloak now runs on <code>aimw-prod-eks-cluster</code>.</strong> Deployment and Service <code>keycloak</code> in namespace <code>keycloak</code> (1 replica, <code>Recreate</code>), published by the ALB ingress <code>keycloak-ingress</code> (group <code>aimw-prod-alb</code>, order 5) at <code>/keycloak</code> on <code>onyx-workbench-dev.genpact.ai</code>, <code>onyx-workbench-stage.genpact.ai</code> and <code>onyx-workbench.genpact.ai</code>. The issuer follows the host. It still uses the <code>keycloak</code> database on the shared RDS instance. The old instance in namespace <code>default</code> on <code>aimw-dev-eks-cluster</code> has been removed; sections below that mention namespace <code>default</code>, ingress-nginx or <code>genpact.click</code> describe that old instance. Its manifests (Deployment, Service, Ingress; no Secrets) are now in this repo under <code>keycloak/k8s/</code> and are deployed by the <code>.github/workflows/keycloak.yml</code> workflow; see <code>keycloak/README.md</code>.</div>
+<p>One Keycloak Deployment acts as the identity broker for every environment. It runs as a single pod in namespace <code>keycloak</code> on <code>aimw-prod-eks-cluster</code>. Its state lives in the database <code>keycloak</code> on the shared dev RDS instance. It is published at <code>/keycloak</code> on all three hostnames. Users never type a Keycloak password: Keycloak forwards them to Genpact Okta and issues its own tokens afterwards. Keycloak is not deployed by Terraform or Helm. It was first applied by hand with <code>kubectl apply</code> from the utility jumpbox; its manifests now live in <code>keycloak/k8s/</code> in this repo and the GitHub Actions workflow <code>keycloak.yml</code> applies them after a reviewer approves the <code>keycloak-prod</code> environment (<code>keycloak/README.md</code>).</p>
+<div class="cards">
+  <div class="card"><div class="k">Deployed by</div><div class="v">GitHub Actions</div><div class="d"><code>keycloak.yml</code> applies <code>keycloak/k8s/</code> (approval required)</div></div>
+  <div class="card"><div class="k">Image</div><div class="v">bff-keycloak:26.6.3-events0.60</div><div class="d">Custom, in ECR, built by hand (<a href="#image">§8</a>)</div></div>
+  <div class="card"><div class="k">Replicas</div><div class="v">1</div><div class="d">No HPA, no PDB</div></div>
+  <div class="card"><div class="k">Database</div><div class="v">RDS aimw-dev-rds-pgdb / keycloak</div><div class="d">As user <code>maestro_app</code></div></div>
+  <div class="card"><div class="k">Realm</div><div class="v">bff-realm</div><div class="d">Shared by dev, stage and prod</div></div>
+  <div class="card"><div class="k">Upstream IdP</div><div class="v">Okta</div><div class="d">3 OIDC brokers: dev-okta, stage-okta, prod-okta</div></div>
+  <div class="card"><div class="k">URLs</div><div class="v">https://&lt;host&gt;/keycloak</div><div class="d"><code>ai-maestro-dev</code>, <code>ai-maestro-stage</code>, <code>ai-maestro</code> <code>.genpact.click</code></div></div>
+  <div class="card"><div class="k">Event push</div><div class="v">p2-inc keycloak-events</div><div class="d">HMAC-signed webhooks keep the backend's <code>dim_user</code> table in sync</div></div>
+</div>
+<div class="callout bad"><strong>Prod sign-in depends on dev infrastructure.</strong> The Keycloak behind <code>ai-maestro.genpact.click</code> is the same single pod and the same dev-RDS database that dev and stage use. Users, roles and sessions are shared: a role granted for a dev test also applies in prod. See <a href="#findings">K1</a>.</div>
+<div class="callout warn"><strong>The files on the jumpbox are older than what is running; use <code>keycloak/k8s/</code> in this repo instead.</strong> Re-applying <code>/root/keycloak/keycloak-deployment.yaml</code> as it stands would <em>downgrade</em> Keycloak from 26.6.3 to 26.3.3 and remove the events extension. The jumpbox's default kubectl context is also <strong>prod</strong>, not dev. Read <a href="#findings">K2</a> before you apply anything.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="arch">
+<h2>2. Architecture</h2>
+<div class="diagram">
+<svg viewBox="0 0 1250 485" role="img" aria-label="Browser reaches Keycloak through the ALB and ingress-nginx on aimw-dev-eks-cluster; Keycloak stores state in the dev RDS database keycloak, brokers logins to Okta, and pushes events to the dev and stage backends, which call it for JWKS, token refresh and Admin REST">
+  <defs>
+    <marker id="ar-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="nf"/></marker>
+    <marker id="ar-k" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="kcf"/></marker>
+  </defs>
+
+  <!-- cluster frame -->
+  <rect x="460" y="20" width="575" height="455" rx="12" class="cluster"/>
+  <text x="474" y="40" class="s" style="font-weight:700">aimw-prod-eks-cluster</text>
+
+  <!-- left column -->
+  <rect x="20" y="60" width="190" height="64" rx="8" class="box"/>
+  <text x="34" y="86" class="t">Browser / SPA</text>
+  <text x="34" y="106" class="s">OIDC code flow + PKCE</text>
+
+  <rect x="20" y="330" width="190" height="74" rx="8" class="box"/>
+  <text x="34" y="356" class="t">Genpact Okta</text>
+  <text x="34" y="375" class="s">genpact.okta-emea.com</text>
+  <text x="34" y="391" class="s">/oauth2/default</text>
+
+  <rect x="250" y="60" width="180" height="64" rx="8" class="box"/>
+  <text x="264" y="86" class="t">Shared ALB + WAF</text>
+  <text x="264" y="106" class="s">3 hosts, TLS ends here</text>
+
+  <rect x="250" y="190" width="180" height="64" rx="8" class="box"/>
+  <text x="264" y="216" class="t">ingress-nginx</text>
+  <text x="264" y="236" class="s">Ingress ingress-keycloak</text>
+
+  <!-- keycloak -->
+  <rect x="490" y="60" width="200" height="64" rx="8" class="box kc"/>
+  <text x="504" y="86" class="t">Service keycloak</text>
+  <text x="504" y="106" class="s">ClusterIP :8080 · ns default</text>
+
+  <rect x="490" y="170" width="200" height="112" rx="8" class="box kc"/>
+  <text x="504" y="194" class="t">Deployment keycloak · 1 pod</text>
+  <text x="504" y="214" class="s">bff-keycloak:26.6.3-events0.60</text>
+  <text x="504" y="231" class="s">path /keycloak · mgmt :9000</text>
+  <text x="504" y="248" class="s">ispn cache, jdbc-ping discovery</text>
+  <text x="504" y="265" class="s">req 500m/512Mi · lim 2/1.5Gi</text>
+
+  <rect x="490" y="330" width="200" height="50" rx="8" class="box"/>
+  <text x="504" y="352" class="t">ConfigMap realm-import</text>
+  <text x="504" y="369" class="s">bff-realm export · not mounted</text>
+
+  <rect x="490" y="395" width="200" height="60" rx="8" class="box"/>
+  <text x="504" y="417" class="t">Secrets (k8s, by hand)</text>
+  <text x="504" y="434" class="s">keycloak-admin-secret</text>
+  <text x="504" y="448" class="s">keycloak-db-secret</text>
+
+  <!-- backends group -->
+  <rect x="790" y="50" width="225" height="236" rx="10" class="group"/>
+  <rect x="805" y="62" width="195" height="56" rx="8" class="box"/>
+  <rect x="805" y="62" width="5" height="56" class="bar dev"/>
+  <text x="820" y="85" class="t">backend · development</text>
+  <text x="820" y="104" class="s">webhook subscribed</text>
+  <rect x="805" y="140" width="195" height="56" rx="8" class="box"/>
+  <rect x="805" y="140" width="5" height="56" class="bar stage"/>
+  <text x="820" y="163" class="t">backend · stage</text>
+  <text x="820" y="182" class="s">webhook subscribed</text>
+  <rect x="805" y="218" width="195" height="56" rx="8" class="box"/>
+  <rect x="805" y="218" width="5" height="56" class="bar prod"/>
+  <text x="820" y="241" class="t">backend · production</text>
+  <text x="820" y="260" class="s">no webhook yet (K7)</text>
+
+  <rect x="805" y="330" width="195" height="56" rx="8" class="box"/>
+  <text x="820" y="353" class="t">lifecycle manager</text>
+  <text x="820" y="372" class="s">deletes prototype-build-* clients</text>
+
+  <!-- right column -->
+  <rect x="1060" y="60" width="175" height="72" rx="8" class="box"/>
+  <text x="1074" y="84" class="t">Secrets Manager</text>
+  <text x="1074" y="103" class="s">/aimw/{env}/keycloak-</text>
+  <text x="1074" y="118" class="s">webhook-secret + auth</text>
+
+  <rect x="1060" y="190" width="175" height="76" rx="8" class="box"/>
+  <text x="1074" y="214" class="t">RDS aimw-dev-rds-pgdb</text>
+  <text x="1074" y="233" class="s">database keycloak</text>
+  <text x="1074" y="250" class="s">user maestro_app · TLS</text>
+
+  <rect x="1060" y="330" width="175" height="64" rx="8" class="box"/>
+  <text x="1074" y="354" class="t">ECR bff-keycloak</text>
+  <text x="1074" y="374" class="s">1 tag · not in Terraform</text>
+
+  <!-- edges -->
+  <path d="M210,92 H246" class="a n" marker-end="url(#ar-n)"/>
+  <text x="214" y="84" class="lbl">HTTPS</text>
+  <path d="M340,124 V186" class="a n" marker-end="url(#ar-n)"/>
+  <text x="346" y="160" class="lbl">catch-all rule</text>
+  <path d="M430,222 H452 V92 H486" class="a n" marker-end="url(#ar-n)"/>
+  <text x="436" y="160" class="lbl" transform="rotate(-90 446 160)">host + /keycloak</text>
+  <path d="M590,124 V166" class="a k" marker-end="url(#ar-k)"/>
+  <path d="M115,124 V326" class="a n dash" marker-end="url(#ar-n)"/>
+  <text x="122" y="230" class="lbl">Okta login page</text>
+  <text x="122" y="244" class="lbl">(browser redirect)</text>
+  <path d="M490,262 H472 V367 H214" class="a k" marker-end="url(#ar-k)"/>
+  <text x="250" y="360" class="lbl">OIDC broker · 3 IdPs</text>
+  <path d="M690,230 H770 V305 H1045 V240 H1056" class="a k" marker-end="url(#ar-k)"/>
+  <text x="790" y="300" class="lbl">JDBC 5432 (sessions, users, realm, events)</text>
+  <path d="M790,92 H694" class="a n" marker-end="url(#ar-n)"/>
+  <text x="700" y="76" class="lbl">JWKS · refresh</text>
+  <text x="700" y="140" class="lbl">Admin REST</text>
+  <path d="M690,198 H786" class="a k dash" marker-end="url(#ar-k)"/>
+  <text x="698" y="190" class="lbl">events (HMAC)</text>
+  <path d="M1060,96 H1019" class="a n dash" marker-end="url(#ar-n)"/>
+  <path d="M1060,362 H1045 V420 H710 V286" class="a n dash" marker-end="url(#ar-n)"/>
+  <text x="880" y="414" class="lbl">image pull</text>
+</svg>
+</div>
+<p class="small muted">Solid teal arrows show Keycloak's own traffic. Dashed arrows are asynchronous calls or one-off pulls. Okta is reached twice in every login: the browser goes to Okta's login page, and Keycloak calls Okta's token endpoint on the server side.</p>
+<ul>
+  <li><strong>Inbound path.</strong> Internet → shared ALB (TLS terminates here, WAF applies) → catch-all listener rule → ingress-nginx → Ingress <code>ingress-keycloak</code> (one rule per host, prefix <code>/keycloak</code>) → Service <code>keycloak:8080</code>. Every prefix is the same, so all three hostnames reach the same pod.</li>
+  <li><strong>Hostname handling.</strong> <code>KC_HOSTNAME</code> is deliberately not set, and <code>KC_HOSTNAME_STRICT=false</code>. Keycloak builds its URLs and token issuer from the <code>X-Forwarded-*</code> headers that nginx sends. Each host therefore gets its own issuer, for example <code>https://ai-maestro.genpact.click/keycloak/realms/bff-realm</code>. Each backend checks the issuer for its own environment.</li>
+  <li><strong>State.</strong> Everything that persists lives in Postgres: the realm, users, sessions (Keycloak 26 persists user sessions), stored events, and the cluster-discovery table used by jdbc-ping. The pod holds nothing that is lost on restart.</li>
+  <li><strong>Backends.</strong> Every backend fetches JWKS to verify tokens and calls the token endpoint for refresh grants. The confidential client <code>maestro-backend</code> calls the Admin REST API to look up users, change roles, and create per-prototype SSO clients.</li>
+</ul>
+</section>
+
+<!-- ================================================================ -->
+<section id="where">
+<h2>3. Where everything lives</h2>
+<p>The source of truth for the Deployment, Service and Ingress is <code>keycloak/k8s/</code> in this repo (matches live; no Secrets). The jumpbox files below are history only.</p>
+<h3>Files on the utility jumpbox (<code>aimw-dev-utility</code>, <code>i-0b06a94dc8deda83c</code>)</h3>
+<p>Connect with <code>aws ssm start-session --target i-0b06a94dc8deda83c</code>, then <code>sudo -i</code>. The files belong to root.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Path</th><th>What it is</th><th>Matches live?</th></tr></thead>
+<tbody>
+<tr><td><code>/root/keycloak/keycloak-deployment.yaml</code></td><td>Service <code>keycloak</code>, Deployment <code>keycloak</code>, Ingress <code>ingress-keycloak</code> (3 hosts). Last edited 2026-06-26.</td><td><strong>No.</strong> The live Deployment uses image <code>bff-keycloak:26.6.3-events0.60</code> and also sets <code>KC_SPI_EVENTS_STORE_PROVIDER=jpa</code>. The file still has <code>quay.io/keycloak/keycloak:26.3.3</code>. Service and Ingress match.</td></tr>
+<tr><td><code>/root/keycloak/keycloak-admin-secret.yaml</code></td><td>Secret <code>keycloak-admin-secret</code>: keys <code>KEYCLOAK_ADMIN</code>, <code>KEYCLOAK_ADMIN_PASSWORD</code> (bootstrap admin for the <code>master</code> realm). <strong>Plaintext.</strong></td><td>Keys match</td></tr>
+<tr><td><code>/root/keycloak/postgres-secret.yaml</code></td><td>Secret <code>keycloak-db-secret</code>: <code>DB_URL</code> (<code>jdbc:postgresql://aimw-dev-rds-pgdb…:5432/keycloak</code>), <code>DB_USERNAME</code> (<code>maestro_app</code>), <code>DB_PASSWORD</code>. <strong>Plaintext.</strong></td><td>Keys match</td></tr>
+<tr><td><code>/root/keycloak/]</code></td><td>A stray file with an older Deployment, almost certainly from a mistyped vim <code>:w]</code>. It pins <code>KC_HOSTNAME</code> to the dev host and uses DNS_PING with a headless service. Both choices were later reverted (<a href="#history">§9</a>).</td><td>No. History only.</td></tr>
+<tr><td><code>/root/keycloak-25.2.0.tgz</code>, <code>/root/.cache/helm/…/keycloak-25.2.0.tgz</code></td><td>Bitnami Keycloak Helm chart from the first, abandoned attempt.</td><td>Not used</td></tr>
+</tbody></table></div>
+
+<h3>Live objects of the old instance (cluster <code>aimw-dev-eks-cluster</code>, namespace <code>default</code>; removed)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Object</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td><code>deployment/keycloak</code></td><td>Created 2026-06-22 and now at generation 17. One replica. RollingUpdate with <code>maxSurge 1 / maxUnavailable 0</code>. Last restart annotation 2026-06-26. No nodeSelector or tolerations, and it uses the <code>default</code> ServiceAccount.</td></tr>
+<tr><td><code>service/keycloak</code></td><td>ClusterIP <code>172.20.230.85:8080</code>.</td></tr>
+<tr><td><code>ingress/ingress-keycloak</code></td><td>Class <code>nginx</code>. Hosts <code>ai-maestro-dev</code>, <code>ai-maestro-stage</code>, <code>ai-maestro</code> <code>.genpact.click</code>, path <code>/keycloak</code> Prefix. <code>proxy-buffer-size: 128k</code> is needed because Keycloak's response headers and cookies are large.</td></tr>
+<tr><td><code>secret/keycloak-admin-secret</code>, <code>secret/keycloak-db-secret</code></td><td>Created 2026-06-22 from the YAML files above. Not synced from Secrets Manager.</td></tr>
+<tr><td><code>configmap/keycloak-realm-import</code></td><td>Key <code>bff-realm-realm.json</code> (16 KB), created 2026-06-22. <strong>Not mounted</strong>: there are no volumes and no <code>--import-realm</code>. It is only a snapshot and has drifted from the live realm. It also holds the <code>maestro-backend</code> client secret in plaintext (<a href="#findings">K3</a>).</td></tr>
+<tr><td>11 old ReplicaSets</td><td>Earlier revisions: 26.3.3 from quay, then the custom image. Rollout history has no change-cause, so <code>kubectl rollout undo</code> gives no hint of what each revision was.</td></tr>
+</tbody></table></div>
+<p class="small muted">There is no Keycloak on <code>aimw-prod-eks-cluster</code>.</p>
+
+<h3>AWS and repo pieces</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Where</th><th>Managed by</th></tr></thead>
+<tbody>
+<tr><td>ECR repo <code>bff-keycloak</code></td><td>Created 2026-07-09. One image, <code>26.6.3-events0.60</code> (268 MB). MUTABLE, scan on push. No lifecycle policy, no tags.</td><td>Hand. Not in Terraform.</td></tr>
+<tr><td>Database <code>keycloak</code></td><td>On <code>aimw-dev-rds-pgdb</code> (the same instance as the app DB <code>maestro</code>). Covered by the RDS 7-day automated backups and the final snapshot.</td><td>Instance: Terraform. Database and grants: hand.</td></tr>
+<tr><td><code>/aimw/{dev,stage,prod}/keycloak-webhook-secret</code></td><td>Secrets Manager. The HMAC secret shared by the realm webhook subscription and the backend.</td><td>Hand (backend runbook)</td></tr>
+<tr><td><code>auth_admin_client_secret</code> and the other <code>auth_*</code> settings</td><td>Backend config under Secrets Manager prefix <code>/aimw/{env}</code>.</td><td>Backend team</td></tr>
+<tr><td>Frontend OIDC settings</td><td>GitHub environment variables <code>VITE_AUTHORITY</code>, <code>VITE_CLIENT_ID</code>, <code>VITE_KC_IDP_HINT</code>, <code>VITE_AUTOMATION_CLIENT_ID</code>. Rendered into <code>config.js</code> when the pod starts.</td><td>Frontend repo</td></tr>
+<tr><td>Webhook tooling</td><td>Backend repo: <code>Makefile</code> targets <code>webhook-jar</code>, <code>webhook-create/list/prune/delete</code>, and <code>scripts/webhook.sh</code>.</td><td>Backend repo</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="manifest">
+<h2>4. The Deployment, line by line</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Value</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>args</code></td><td><code>start</code></td><td>Production mode. Not <code>--optimized</code>, so Keycloak re-runs its build step at every start. That is simpler but makes start-up slower.</td></tr>
+<tr><td><code>KC_BOOTSTRAP_ADMIN_USERNAME</code> / <code>_PASSWORD</code></td><td>From <code>keycloak-admin-secret</code></td><td>Creates the temporary <code>master</code> admin, but only the first time the DB is empty. Changing the Secret later does <strong>not</strong> change the admin password.</td></tr>
+<tr><td><code>KC_DB</code>, <code>KC_DB_URL</code>, <code>KC_DB_USERNAME</code>, <code>KC_DB_PASSWORD</code></td><td><code>postgres</code> + <code>keycloak-db-secret</code></td><td>External RDS. RDS forces TLS, and the PG JDBC driver negotiates it by default.</td></tr>
+<tr><td><code>KC_HOSTNAME_STRICT</code></td><td><code>false</code></td><td>Lets one instance answer for three hostnames. <code>KC_HOSTNAME</code> was pinned to the dev host at first, which sent stage and prod users to dev. It was removed for that reason (see the comment in the file).</td></tr>
+<tr><td><code>KC_PROXY_HEADERS</code></td><td><code>xforwarded</code></td><td>Trusts <code>X-Forwarded-Host/Proto</code> from ingress-nginx, so the URLs it generates are <code>https://&lt;host&gt;/keycloak</code>.</td></tr>
+<tr><td><code>KC_HTTP_ENABLED</code></td><td><code>true</code></td><td>TLS ends at the ALB. Inside the cluster, traffic is plain HTTP.</td></tr>
+<tr><td><code>KC_HTTP_RELATIVE_PATH</code></td><td><code>/keycloak</code></td><td>Matches the Ingress prefix. This also moves the health endpoints to <code>/keycloak/health/*</code> on port 9000.</td></tr>
+<tr><td><code>KC_HEALTH_ENABLED</code></td><td><code>true</code></td><td>Readiness probe <code>/keycloak/health/ready</code> (30 s delay, every 10 s). Liveness probe <code>/keycloak/health/live</code> (60 s delay, every 15 s). Both on <code>:9000</code>.</td></tr>
+<tr><td><code>KC_CACHE</code></td><td><code>ispn</code></td><td>Distributed Infinispan. Discovery uses the default <strong>jdbc-ping</strong> stack, where peers find each other through the shared DB, so no headless Service is needed. Ports 7800 and 57800 are declared for when replicas &gt; 1.</td></tr>
+<tr><td><code>KC_SPI_EVENTS_STORE_PROVIDER</code></td><td><code>jpa</code></td><td><em>Live only, not in the file.</em> Stores login and admin events in the DB, which the events extension needs.</td></tr>
+<tr><td>Resources</td><td>req <code>500m / 512Mi</code>, lim <code>2 / 1536Mi</code></td><td>Uses about 645 Mi when idle. JVM heap defaults to a percentage of the container limit.</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="realm">
+<h2>5. The realm: <code>bff-realm</code></h2>
+<p>The facts below come from the realm export in ConfigMap <code>keycloak-realm-import</code> (2026-06-22), checked against the live discovery endpoints. Because the export is a snapshot, confirm details in the admin console before relying on them. For example, the backend code expects a <code>super-admin</code> realm role that does not appear in the export, so it was most likely added afterwards.</p>
+<h3>Realm settings</h3>
+<div class="table-wrap"><table>
+<tbody>
+<tr><th>SSL required</th><td><code>all</code></td><th>Brute-force protection</th><td>On</td></tr>
+<tr><th>Self-registration</th><td>Off (users come in only through Okta)</th><th>Login with email</th><td>Allowed</td></tr>
+<tr><th>Access token lifespan</th><td>300 s (5 min)</td><th>SSO session idle / max</th><td>30 min / 7 days</td></tr>
+<tr><th>Realm roles</th><td><code>member</code>, <code>admin</code>, <code>automation</code> (+ <code>super-admin</code>, used by the backend)</td><th>Local users in export</th><td>2: the <code>maestro-backend</code> service account and one automation user</td></tr>
+</tbody></table></div>
+
+<h3>Clients</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Client ID</th><th>Type</th><th>Used by</th><th>Redirect URIs (besides localhost)</th></tr></thead>
+<tbody>
+<tr><td><code>ai-maestro-workbench-internal</code></td><td>Public, code + PKCE S256</td><td><span class="env dev">dev</span> SPA</td><td><code>https://ai-maestro-dev.genpact.click/ai-maestro/auth/callback</code></td></tr>
+<tr><td><code>ai-maestro-workbench-demo</code></td><td>Public, code + PKCE S256</td><td><span class="env stage">stage</span> SPA</td><td><code>https://ai-maestro-stage.genpact.click/ai-maestro/auth/callback</code></td></tr>
+<tr><td><code>ai-maestro-workbench</code></td><td>Public, code + PKCE S256</td><td><span class="env prod">prod</span> SPA</td><td><code>https://ai-maestro.genpact.click/ai-maestro/auth/callback</code></td></tr>
+<tr><td><code>automation-client</code></td><td>Public, code + PKCE S256</td><td>Automated and test logins (no Okta hint)</td><td>All three hosts</td></tr>
+<tr><td><code>maestro-backend</code></td><td>Confidential, service account only (no browser flow)</td><td>Backends (Admin REST) and the lifecycle manager. The webhook subscription is registered with its token.</td><td>None</td></tr>
+<tr><td><code>prototype-build-{buildId}</code> (many)</td><td>Confidential, created at runtime</td><td>One per SSO-protected prototype, each with a client role <code>access</code> and a group of the same name</td><td>The prototype's URL</td></tr>
+</tbody></table></div>
+<p>Every SPA client has a protocol mapper <code>audience-maestro-backend</code>. It puts <code>maestro-backend</code> in the token's <code>aud</code>, which is the audience every backend expects (<code>auth_audience</code>). The localhost redirect URIs (<code>https://localhost:5173</code>, <code>http://localhost:6100</code>) exist on every client so people can develop locally against the deployed Keycloak.</p>
+<p><strong>Prototype clients pile up.</strong> The backend's <code>KeycloakAdminBroker.provision_pool</code> creates a client and a group for each build that gets SSO. Only the lifecycle manager's purge step 4.2 (<code>keycloak_cleanup</code>, live since 2026-09-15) deletes them. If purges stall, <code>bff-realm</code> keeps growing.</p>
+
+<h3>Identity providers (Okta)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Alias</th><th>Type</th><th>Issuer</th><th>Settings</th></tr></thead>
+<tbody>
+<tr><td><code>dev-okta</code>, <code>stage-okta</code>, <code>prod-okta</code></td><td>OIDC</td><td><code>https://genpact.okta-emea.com/oauth2/default</code></td><td>Each has its own Okta client ID. Trust email: on. First login flow <code>auto-link-first-broker-login</code> (an existing user with the same email is linked automatically). Sync mode <code>FORCE</code> (profile is overwritten from Okta at every login). Mapper <code>&lt;alias&gt;-default-member</code> gives every brokered user the realm role <code>member</code>.</td></tr>
+</tbody></table></div>
+<p>The SPA chooses the IdP with <code>kc_idp_hint</code>, which comes from <code>VITE_KC_IDP_HINT</code> for each environment, so users go straight to Okta without seeing a Keycloak screen. The automation client sends no hint. All three IdPs point to the same Okta org and the same authorization server. They differ only by Okta application, which controls who is assigned to which environment in Okta.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="login">
+<h2>6. Login flow</h2>
+<ol>
+  <li>The SPA, for example on <code>ai-maestro.genpact.click/ai-maestro</code>, starts an OIDC authorization-code flow with PKCE against <code>https://&lt;host&gt;/keycloak/realms/bff-realm</code>. It uses the client for its environment and sends <code>kc_idp_hint=&lt;env&gt;-okta</code>.</li>
+  <li>Keycloak redirects the browser to Okta. The user signs in there (SSO, MFA and so on, according to Okta policy).</li>
+  <li>Okta returns to Keycloak's broker endpoint (<code>/keycloak/realms/bff-realm/broker/&lt;alias&gt;/endpoint</code>). Keycloak exchanges the code with Okta, then creates or links the local user (auto-link on email) and forces the <code>member</code> role.</li>
+  <li>Keycloak returns its own code to the SPA, and the SPA exchanges it for tokens: access token valid 5 min, plus a refresh token.</li>
+  <li><strong>BFF handoff:</strong> the SPA posts the tokens once to <code>POST /api/v1/auth/handoff</code>. The backend checks the signature against JWKS, plus <code>iss</code> for its environment and <code>aud=maestro-backend</code>. It then seals the refresh token with Fernet into an HttpOnly cookie. After that, the backend handles refresh using the public client. No client secret is used on this path.</li>
+  <li>On first login, Keycloak sends a <code>REGISTER</code> event. The webhook (<a href="#events">§7</a>) or the SPA's fallback call to <code>/register</code> creates the user's row in <code>dim_user</code>.</li>
+  <li><strong>Logout:</strong> the backend clears its cookies only. The SPA then runs an RP-initiated logout against Keycloak, which also ends the Okta session. Without that step, the next login would skip Okta silently.</li>
+</ol>
+<p class="small muted">Full detail of the BFF session is in the backend repo, <code>backend/docs/backend-docs/authentication-authorization-rbac.md</code>.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="events">
+<h2>7. Event webhooks to the backend</h2>
+<p>Keycloak has no built-in HTTP webhooks. The custom image adds the <a href="https://github.com/p2-inc/keycloak-events"><code>p2-inc/keycloak-events</code></a> extension (Maven <code>io.phasetwo.keycloak:keycloak-events:0.60</code>). The extension provides the event listener <code>ext-event-webhook</code> and a REST API, <code>/realms/bff-realm/webhooks</code>, for managing subscriptions.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Piece</th><th>Setting</th></tr></thead>
+<tbody>
+<tr><td>Realm events</td><td><code>eventsEnabled</code>, listeners <code>jboss-logging</code> + <code>ext-event-webhook</code>, enabled types <code>REGISTER</code> and <code>IDENTITY_PROVIDER_FIRST_LOGIN</code>, 7-day expiry. Admin events on, <strong>with representation</strong> (required: without it, role and enable changes arrive with no payload).</td></tr>
+<tr><td>Subscriptions</td><td>One per backend URL: <code>https://&lt;host&gt;/AIMBackend/webhooks/keycloak</code>. Event types <code>access.REGISTER</code>, <code>admin.REALM_ROLE_MAPPING-CREATE/-DELETE</code>, <code>admin.USER-UPDATE</code>.</td></tr>
+<tr><td>Signature</td><td>HMAC-SHA256 of the body in header <code>X-Keycloak-Signature</code>. The secret is <code>/aimw/{env}/keycloak-webhook-secret</code>, and the subscription's <code>secret</code> must equal it. The backend fails closed.</td></tr>
+<tr><td>Coverage</td><td>Because the realm is shared, every event is sent to <strong>every</strong> subscribed backend. Today that is <span class="env dev">dev</span> and <span class="env stage">stage</span>. The backend docs say <span class="env prod">prod</span> is not subscribed yet, even though <code>/aimw/prod/keycloak-webhook-secret</code> was created on 2026-07-10 (<a href="#findings">K7</a>).</td></tr>
+</tbody></table></div>
+<div class="callout warn"><strong>Change roles through the backend admin API, not the Keycloak console.</strong> When a role is removed in the admin UI, the event carries no role names, so the backend ignores it and <code>dim_user.role_name</code> goes stale. <code>PATCH /api/v1/users</code> calls the Admin REST API and emits a complete event.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="image">
+<h2>8. The custom image</h2>
+<p>The live image is <code>210039345491.dkr.ecr.us-east-1.amazonaws.com/bff-keycloak:26.6.3-events0.60</code>, pushed on 2026-07-09. The tag spells out what it contains: upstream Keycloak 26.6.3 plus the keycloak-events 0.60 JAR in <code>/opt/keycloak/providers</code>. <strong>Its build recipe was not found</strong>. There is no Dockerfile on the jumpbox or in the three app repos, and no docker build in the jumpbox shell history, so it was most likely built on a laptop. The recipe below is a <em>reconstruction</em> that gives an equivalent image. Commit it somewhere before the next upgrade (<a href="#findings">K4</a>).</p>
+<pre><code># Reconstruction, not the original. Pin both versions together:
+# keycloak-events releases track Keycloak majors, so check compatibility when bumping.
+FROM quay.io/keycloak/keycloak:26.6.3
+ADD --chown=keycloak:keycloak \
+  https://repo1.maven.org/maven2/io/phasetwo/keycloak/keycloak-events/0.60/keycloak-events-0.60.jar \
+  /opt/keycloak/providers/keycloak-events-0.60.jar
+
+# build + push
+aws ecr get-login-password --region us-east-1 | docker login --username AWS --password-stdin 210039345491.dkr.ecr.us-east-1.amazonaws.com
+docker build --platform linux/amd64 -t 210039345491.dkr.ecr.us-east-1.amazonaws.com/bff-keycloak:&lt;kc&gt;-events&lt;ext&gt; .
+docker push 210039345491.dkr.ecr.us-east-1.amazonaws.com/bff-keycloak:&lt;kc&gt;-events&lt;ext&gt;</code></pre>
+<p class="small muted">Keycloak also needs <code>/opt/keycloak/bin/kc.sh build</code>. The pod runs <code>start</code> without <code>--optimized</code>, so that build happens automatically at start-up.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="history">
+<h2>9. How it got here</h2>
+<p class="small muted">Reconstructed from root's shell history on the jumpbox, ReplicaSet ages, and object timestamps.</p>
+<ul class="timeline">
+  <li><span class="when">2026-06-22: Bitnami Helm attempts.</span> <code>helm install keycloak-release</code> with the Bitnami chart 25.2.0 (OCI, and from the repo), tried several times with different image tags (<code>26.3.2-debian-12-r0</code>, <code>25.2.0</code>). It was abandoned and uninstalled.</li>
+  <li><span class="when">2026-06-22: plain manifests.</span> <code>mkdir /root/keycloak</code>, the two Secrets applied, then the Deployment with <code>quay.io/keycloak/keycloak:26.3.3</code>. Several apply/log/delete cycles followed. ConfigMap <code>keycloak-realm-import</code> was created from a realm export, probably to seed <code>bff-realm</code>. It is not mounted today.</li>
+  <li><span class="when">2026-06-22 → 06-26: hostname and clustering fixes.</span> The first version (still visible in the file <code>]</code>) pinned <code>KC_HOSTNAME=ai-maestro-dev…</code> and used DNS_PING through a headless service. Pinning sent stage and prod users to dev, so the hostname was unpinned and stage and prod hosts were added to the Ingress. DNS_PING was replaced by jdbc-ping, and the headless service was deleted. Health probe paths moved under <code>/keycloak</code>. Last restart: 2026-06-26.</li>
+  <li><span class="when">2026-07-09: custom image.</span> <code>bff-keycloak:26.6.3-events0.60</code> pushed and set on the Deployment, which upgraded Keycloak from 26.3.3 to 26.6.3 and added the events extension and <code>KC_SPI_EVENTS_STORE_PROVIDER=jpa</code>. The YAML on the jumpbox was <strong>not</strong> updated.</li>
+  <li><span class="when">2026-07-09 / 07-10: webhooks.</span> Webhook secrets created in Secrets Manager for dev, stage and prod. Subscriptions registered for dev and stage.</li>
+  <li><span class="when">2026-09-03: restart storm.</span> The pod restarted 19 times (exit 1) on the day the EC2 stop events hit the worker nodes and the jumpbox (see <code>CRITICAL-KNOWLEDGE-AND-GOTCHAS.md</code>). It has been stable since.</li>
+</ul>
+</section>
+
+<!-- ================================================================ -->
+<section id="runbooks">
+<h2>10. Runbooks</h2>
+<div class="callout bad"><strong>Before any kubectl command on the jumpbox:</strong> the current context there is <code>prod</code> (<code>aimw-prod-eks-cluster</code>). Keycloak is on <code>dev</code>. Always pass <code>--context dev -n default</code>, or run <code>kubectl config use-context dev</code> first and switch back afterwards.</div>
+
+<h3>Check health</h3>
+<pre><code>K="kubectl --context dev -n default"
+$K get deploy,po -l app=keycloak -o wide
+$K logs deploy/keycloak --tail=200
+curl -s https://ai-maestro.genpact.click/keycloak/realms/bff-realm/.well-known/openid-configuration | jq .issuer
+# management port (inside the cluster only)
+$K port-forward deploy/keycloak 9000:9000 &amp;  curl -s localhost:9000/keycloak/health/ready</code></pre>
+
+<h3>Open the admin console</h3>
+<p>Go to <code>https://ai-maestro-dev.genpact.click/keycloak/admin/</code> (any of the three hosts works) and sign in to the <code>master</code> realm with the bootstrap admin from <code>keycloak-admin-secret</code>. Then switch to <code>bff-realm</code>. To read the username: <code>$K get secret keycloak-admin-secret -o jsonpath='{.data.KEYCLOAK_ADMIN}' | base64 -d</code>. If the password was changed in the console, the Secret is out of date. That is expected, because the bootstrap values are only used once.</p>
+
+<h3>Restart</h3>
+<pre><code>$K rollout restart deploy/keycloak &amp;&amp; $K rollout status deploy/keycloak --timeout=5m</code></pre>
+<p>With <code>maxUnavailable 0</code>, the new pod has to pass readiness before the old one stops, so a restart causes no outage. Sessions survive because they are persisted in the DB. <strong>This applied to the old instance.</strong> The Deployment on <code>aimw-prod-eks-cluster</code> uses <code>Recreate</code> with 1 replica, so a restart or any Deployment change is a sign-in outage of about 1&ndash;2 minutes.</p>
+
+<h3>Upgrade Keycloak or the extension safely</h3>
+<ol>
+  <li><strong>Take a manual RDS snapshot first.</strong> Keycloak migrates its schema on start and cannot downgrade.</li>
+  <li>Build and push a new <code>bff-keycloak:&lt;kc&gt;-events&lt;ext&gt;</code> (<a href="#image">§8</a>). Check that the keycloak-events release supports that Keycloak version.</li>
+  <li>Change the image in <code>keycloak/k8s/deployment.yaml</code> in a pull request. After merge, the <code>keycloak.yml</code> workflow shows the diff, waits for approval in the <code>keycloak-prod</code> environment, applies it and checks the issuer on all three hosts. Do not <code>kubectl set image</code> by hand: the repo would no longer match the cluster.</li>
+  <li>Watch <code>$K logs -f deploy/keycloak</code> for the Liquibase migration. Test a login on each host, and check that <code>make webhook-list</code> still shows the subscriptions.</li>
+  <li>Rollback: revert the commit and let the workflow deploy it (or run the workflow on the previous commit). <code>kubectl rollout undo</code> also works while the previous ReplicaSet exists, but leaves the repo out of step. Either way it is safe only if the schema did not change. Otherwise, restore the snapshot.</li>
+</ol>
+
+<h3>Back up and export the realm</h3>
+<p>The RDS automated backups (7 days) cover everything. For a readable copy, use <em>Realm settings → Action → Partial export</em> in the console, with clients and groups/roles included. Secrets are masked in that export. Do not put the export into a ConfigMap with real secrets (<a href="#findings">K3</a>).</p>
+
+<h3>Common realm changes</h3>
+<ul>
+  <li><strong>New host or path for an environment:</strong> add the redirect URI and web origin to that environment's SPA client (and to <code>automation-client</code> if needed). Add a rule for the host to <code>ingress-keycloak</code>.</li>
+  <li><strong>Make someone admin:</strong> use the backend's <code>PATCH /api/v1/users</code>, not the console (<a href="#events">§7</a>). Remember the realm is shared: the role applies in dev, stage <em>and</em> prod.</li>
+  <li><strong>Okta client secret rotated:</strong> update it under <em>Identity providers → &lt;env&gt;-okta → Client secret</em>.</li>
+  <li><strong>Rotate the webhook secret:</strong> change <code>/aimw/{env}/keycloak-webhook-secret</code>, rerun <code>make webhook-create</code> with the new value, then restart that environment's backend.</li>
+  <li><strong>Rotate the <code>maestro-backend</code> client secret:</strong> regenerate it under <em>Clients → maestro-backend → Credentials</em>, then update <code>auth_admin_client_secret</code> in every environment's Secrets Manager entry and restart the backends and the lifecycle manager. All environments share this client, so they all break until they are updated.</li>
+  <li><strong>Rotate the DB password:</strong> the password belongs to <code>maestro_app</code>, so it is shared with the app (<a href="#findings">K6</a>). Rotate it with the app team, update <code>keycloak-db-secret</code> and the file, and restart.</li>
+</ul>
+</section>
+
+<!-- ================================================================ -->
+<section id="trouble">
+<h2>11. Troubleshooting</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Symptom</th><th>Likely cause and fix</th></tr></thead>
+<tbody>
+<tr><td>Login on stage or prod jumps to the dev host</td><td><code>KC_HOSTNAME</code> was set again, or the old <code>]</code> manifest was applied. Remove it and keep <code>KC_HOSTNAME_STRICT=false</code>.</td></tr>
+<tr><td>"Invalid parameter: redirect_uri"</td><td>The SPA's URL or path is not in that environment's client redirect URIs (<a href="#realm">§5</a>). Check the <code>/ai-maestro</code> context path.</td></tr>
+<tr><td>502 or "upstream sent too big header" at nginx</td><td>The <code>proxy-buffer-size: 128k</code> annotation is missing from the Ingress.</td></tr>
+<tr><td>Backend returns 401 for every token</td><td>Issuer mismatch, because the token came from a different host than that environment expects, or <code>aud</code> lacks <code>maestro-backend</code> (the mapper is missing on a new client).</td></tr>
+<tr><td>Pod not Ready, probe 404</td><td>Probes must use <code>/keycloak/health/*</code> on port 9000 while <code>KC_HTTP_RELATIVE_PATH=/keycloak</code>.</td></tr>
+<tr><td>CrashLoop with DB errors</td><td>RDS unreachable or credentials changed. The dev cluster SG has access to the RDS SG. Check <code>keycloak-db-secret</code> and whether RDS is up.</td></tr>
+<tr><td>Startup fails with "Incorrect state of migration" or a provider error after an image change</td><td>The image is older than the DB schema (downgrade), or the extension does not match the Keycloak version. Restore the previous image, or restore the snapshot.</td></tr>
+<tr><td>New users missing from <code>dim_user</code>, or roles out of date</td><td>No webhook subscription for that environment (prod: <a href="#findings">K7</a>), a secret mismatch (every event gets 401), admin events saved without representation, or the role was removed in the console.</td></tr>
+<tr><td>User lands on a Keycloak login form instead of Okta</td><td><code>VITE_KC_IDP_HINT</code> is empty for that environment, or the alias is wrong.</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="findings">
+<h2>12. Review findings</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>ID</th><th>Sev</th><th>Finding</th><th>Suggested fix</th></tr></thead>
+<tbody>
+<tr><td>K1</td><td><span class="sev high">High</span></td><td><strong>One Keycloak, one realm, for every environment, prod included.</strong> Prod sign-in depends on a single pod on the dev cluster and on the dev RDS, with no PDB. Users, roles, sessions, brute-force lockouts and the <code>maestro-backend</code> service account are shared, so an admin role granted for a dev test is admin in prod too. A test that misbehaves or a bad realm change in dev affects prod immediately.</td><td>Short term: 2 replicas plus a PDB (jdbc-ping clustering is already set up), and grant roles carefully. Target: a separate prod Keycloak on <code>aimw-prod-eks-cluster</code> with its own DB, or at least a separate prod realm.</td></tr>
+<tr><td>K2</td><td><span class="sev high">High</span></td><td><strong>The source files are stale and dangerous to re-apply.</strong> <code>keycloak-deployment.yaml</code> still references <code>quay.io/keycloak/keycloak:26.3.3</code> and lacks <code>KC_SPI_EVENTS_STORE_PROVIDER</code>. Applying it would downgrade a 26.6.3 schema and drop the webhooks. The jumpbox's default kube context is prod. Nothing is in git.</td><td>Done: the manifests (without secrets) are in <code>keycloak/k8s/</code> in this repo, match the cluster, and are deployed by the <code>keycloak.yml</code> workflow.</td></tr>
+<tr><td>K3</td><td><span class="sev high">High</span></td><td><strong>Plaintext secrets.</strong> The admin and DB passwords are in <code>/root/keycloak/*.yaml</code> with mode 644. The <code>maestro-backend</code> client secret is in the realm-export ConfigMap, which anyone who can read ConfigMaps in <code>default</code> can see.</td><td>Delete the ConfigMap (or re-export with masked secrets), then rotate the <code>maestro-backend</code> secret. Move the admin and DB credentials to Secrets Manager (for example via External Secrets) and remove the YAML copies.</td></tr>
+<tr><td>K4</td><td><span class="sev med">Medium</span></td><td><strong>Custom image with no build recipe.</strong> <code>bff-keycloak</code> was built by hand. The ECR repo is not in Terraform, has a mutable tag and no lifecycle policy, and has no <code>PID</code> tag, so its cost goes unattributed.</td><td>Commit a Dockerfile (<a href="#image">§8</a>) and build it in CI. Import the repo into <code>modules/ecr</code> with keep-last-10, tags, and IMMUTABLE tags.</td></tr>
+<tr><td>K5</td><td><span class="sev med">Medium</span></td><td><strong>Admin console is internet-facing</strong> at <code>/keycloak/admin</code> on all three hosts. The only protection is the <code>master</code> bootstrap admin's password. That admin is a temporary account meant to be replaced.</td><td>Block <code>/keycloak/admin</code> and <code>/keycloak/realms/master</code> at the WAF or Ingress, except from a VPN or office range (or reach them with port-forward only). Create named admin users and delete the bootstrap admin.</td></tr>
+<tr><td>K6</td><td><span class="sev med">Medium</span></td><td><strong>Keycloak shares the app's DB user</strong> (<code>maestro_app</code>) on the shared RDS instance. The app could read Keycloak's tables, and a password rotation affects both.</td><td>Create a <code>keycloak</code> DB role that owns only the <code>keycloak</code> database.</td></tr>
+<tr><td>K7</td><td><span class="sev low">Low</span></td><td><strong>Prod gets no webhook events</strong>, according to the backend docs, although the prod secret exists. Prod <code>dim_user</code> depends on the SPA calling <code>/register</code>, and role or enable changes do not sync. This could not be checked live, because doing so needs an admin token.</td><td>Run <code>make webhook-list</code>. If prod is missing, register it (<code>make webhook-create</code> with the prod host and secret).</td></tr>
+<tr><td>K8</td><td><span class="sev low">Low</span></td><td><strong>Housekeeping.</strong> Stray file <code>/root/keycloak/]</code>, unused Bitnami chart tarballs, 11 old ReplicaSets, and a rollout history with no change-cause.</td><td>Delete the leftovers. Set <code>revisionHistoryLimit: 3</code> and annotate <code>kubernetes.io/change-cause</code> on each change.</td></tr>
+<tr><td>K9</td><td><span class="sev low">Low</span></td><td><strong>Prototype SSO clients accumulate</strong> in <code>bff-realm</code> (one client and one group per build). They are removed only by the lifecycle manager's purge.</td><td>Keep an eye on the client count. Alert if purges stop.</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="refs">
+<h2>13. Related docs</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Doc</th><th>Read it for</th></tr></thead>
+<tbody>
+<tr><td><code>DOCS/AIMW-INFRA-KT.html</code> (this repo)</td><td>ALB, WAF, ingress-nginx, RDS, the security groups and the utility jumpbox that Keycloak depends on</td></tr>
+<tr><td><code>DOCS/AIMW-APP-DEPLOYMENT-KT.html</code> (this repo)</td><td>How the backend and frontend that use Keycloak are deployed. Per-environment frontend authority values.</td></tr>
+<tr><td>backend repo · <code>backend/docs/backend-docs/authentication-authorization-rbac.md</code></td><td>BFF session, token validation, refresh, CSRF, RBAC</td></tr>
+<tr><td>backend repo · <code>backend/docs/backend-docs/keycloak-webhook-triggers.md</code></td><td>Webhook payloads, realm event setup, the <code>make webhook-*</code> runbook</td></tr>
+<tr><td>backend repo · <code>backend/docs/backend-docs/user-registration-and-admin.md</code></td><td><code>/register</code>, admin user API, the service-account roles <code>maestro-backend</code> needs</td></tr>
+<tr><td>backend repo · <code>prototype-lifecycle-manager/specs/stage4_keycloak_cleanup.md</code></td><td>Which Keycloak objects a prototype creates and how they are purged</td></tr>
+</tbody></table></div>
+<p class="small muted">Maintainers: Keycloak is outside Terraform and CI. When you change it, update <code>/root/keycloak</code> on the jumpbox (better still, a git repo) and this page.</p>
+</section>
+
+</main>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  try { var saved = localStorage.getItem('aimw-kt-theme'); if (saved) root.setAttribute('data-theme', saved); } catch (e) {}
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') === 'dark' ||
+      (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = dark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('aimw-kt-theme', next); } catch (e) {}
+  });
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id); });
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('main section').forEach(function (s) { obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

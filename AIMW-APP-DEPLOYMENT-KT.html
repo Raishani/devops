@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Maestro App Deployment</title>
+<meta name="description" content="Knowledge transfer for how the AI Maestro Workbench application is built and deployed with GitHub Actions, and how generated prototypes are deployed by the agentic CodeBuild pipeline: services, environments, promotion, configuration, CronJobs, runbooks and review findings.">
+<style>
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #f0f1ee;
+  --text: #1c1f24;
+  --muted: #5b616b;
+  --border: #d9dcdf;
+  --accent: #1d4ed8;
+  --code-bg: #eef0f2;
+  --c-dev: #0369a1;
+  --c-stage: #7c3aed;
+  --c-prod: #c2410c;
+  --c-neutral: #64748b;
+  --sev-high: #b91c1c;
+  --sev-med: #b45309;
+  --sev-low: #4b5563;
+  --sev-high-bg: #fdecec;
+  --sev-med-bg: #fdf3e3;
+  --sev-low-bg: #eef0f2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111316;
+    --surface: #1a1d22;
+    --surface-2: #22262c;
+    --text: #e6e8eb;
+    --muted: #9ba2ac;
+    --border: #2f343b;
+    --accent: #7aa2ff;
+    --code-bg: #262a31;
+    --c-dev: #38bdf8;
+    --c-stage: #a78bfa;
+    --c-prod: #fb923c;
+    --c-neutral: #94a3b8;
+    --sev-high: #f87171;
+    --sev-med: #fbbf24;
+    --sev-low: #9ca3af;
+    --sev-high-bg: #3a1d1d;
+    --sev-med-bg: #3a2e17;
+    --sev-low-bg: #262a31;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111316;
+  --surface: #1a1d22;
+  --surface-2: #22262c;
+  --text: #e6e8eb;
+  --muted: #9ba2ac;
+  --border: #2f343b;
+  --accent: #7aa2ff;
+  --code-bg: #262a31;
+  --c-dev: #38bdf8;
+  --c-stage: #a78bfa;
+  --c-prod: #fb923c;
+  --c-neutral: #94a3b8;
+  --sev-high: #f87171;
+  --sev-med: #fbbf24;
+  --sev-low: #9ca3af;
+  --sev-high-bg: #3a1d1d;
+  --sev-med-bg: #3a2e17;
+  --sev-low-bg: #262a31;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.86em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); }
+h2 { font-size: 1.45rem; margin: 0 0 0.6rem; padding-top: 0.5rem; line-height: 1.25; }
+h3 { font-size: 1.08rem; margin: 1.6rem 0 0.5rem; line-height: 1.25; }
+p { margin: 0.5rem 0 0.8rem; }
+ul, ol { padding-left: 1.3rem; }
+li { margin: 0.2rem 0; }
+
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+header.top { max-width: 1320px; margin: 0 auto; padding: 36px 24px 12px; }
+header.top h1 { font-size: 1.9rem; margin: 0 0 6px; line-height: 1.2; }
+header.top .lede { color: var(--muted); max-width: 860px; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.chip { display: inline-block; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 0.8rem; color: var(--muted); }
+
+nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; padding: 8px 0 24px; font-size: 0.88rem; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; }
+nav.toc li { margin: 0; }
+nav.toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--border); color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a.active { color: var(--text); border-left-color: var(--accent); }
+.theme-btn { margin: 0 0 12px 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 0.8rem; cursor: pointer; }
+
+main section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px 26px; margin-bottom: 22px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.86rem; }
+
+.table-wrap { overflow-x: auto; margin: 0.6rem 0 1rem; border: 1px solid var(--border); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0.8rem 0 1rem; }
+.card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); }
+.card .k { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.card .v { font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.card .d { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+
+.callout { border-left: 4px solid var(--accent); background: var(--surface-2); padding: 10px 14px; border-radius: 6px; margin: 0.8rem 0; }
+.callout.warn { border-left-color: var(--sev-med); }
+.callout.bad { border-left-color: var(--sev-high); }
+
+.sev { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.sev.high { color: var(--sev-high); background: var(--sev-high-bg); }
+.sev.med { color: var(--sev-med); background: var(--sev-med-bg); }
+.sev.low { color: var(--sev-low); background: var(--sev-low-bg); }
+
+.env { display: inline-block; font-size: 0.75rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
+.env.dev { color: var(--c-dev); }
+.env.stage { color: var(--c-stage); }
+.env.prod { color: var(--c-prod); }
+
+/* pipeline diagram */
+.diagram { overflow-x: auto; border: 1px solid var(--border); border-radius: 10px; background: var(--bg); margin: 0.8rem 0; }
+.diagram svg { display: block; width: 100%; min-width: 900px; height: auto; }
+.diagram .box { fill: var(--surface); stroke: var(--border); stroke-width: 1; }
+.diagram .t { fill: var(--text); font-size: 12.5px; font-weight: 650; }
+.diagram .s { fill: var(--muted); font-size: 10.5px; }
+.diagram .lane { font-size: 12px; font-weight: 700; }
+.diagram .dev { fill: var(--c-dev); stroke: var(--c-dev); }
+.diagram .stage { fill: var(--c-stage); stroke: var(--c-stage); }
+.diagram .prod { fill: var(--c-prod); stroke: var(--c-prod); }
+.diagram .neutral { fill: var(--c-neutral); stroke: var(--c-neutral); }
+.diagram path.a { fill: none; stroke-width: 1.6; }
+.diagram path.dash { stroke-dasharray: 5 4; }
+.diagram .cluster { fill: none; stroke: var(--c-neutral); stroke-width: 1.3; stroke-dasharray: 4 3; }
+.diagram .gone { fill: none; stroke: var(--c-neutral); stroke-width: 1.2; stroke-dasharray: 2 4; }
+.diagram .bar { stroke: none; }
+.diagram .ag { fill: var(--accent); stroke: var(--accent); }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 0 16px; gap: 0; }
+  header.top { padding: 24px 16px 8px; }
+  nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); margin-bottom: 16px; padding: 10px 0; }
+  main section { padding: 18px 16px; }
+}
+@media print {
+  nav.toc, .theme-btn { display: none; }
+  .layout { grid-template-columns: 1fr; }
+  main section { break-inside: avoid-page; border: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>AI Maestro Workbench: application deployment KT</h1>
+  <p class="lede">How the Workbench application gets from a merged pull request to running pods in dev, stage and prod. It covers the services, the GitHub Actions pipelines, how images are promoted, where configuration comes from, the scheduled jobs, and what to check when a deploy goes wrong. It also covers the agentic deployment: how the prototypes that users generate are built and deployed by an event-driven CodeBuild pipeline. The source is the workflows and manifests in three repos (<code>ai-maestro-workbench-backend</code>, <code>-frontend</code>, <code>-ai-block</code>) on <code>main</code>, plus their GitHub environment settings and the ECR repos, read on 2026-10-27. The agentic section was added on 2026-11-02 from <code>modules/agentic-deploy</code> in the Terraform repo and the Attractor and backend code that calls it.</p>
+  <div class="meta-row">
+    <span class="chip">CI/CD: GitHub Actions</span>
+    <span class="chip">Registry: ECR 210039345491 / us-east-1</span>
+    <span class="chip">Target: aimw-prod-eks-cluster (all envs)</span>
+    <span class="chip">Companion: AIMW-INFRA-KT.html</span>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
+  <ol>
+    <li><a href="#glance">1. At a glance</a></li>
+    <li><a href="#flow">2. Build once, promote by SHA</a></li>
+    <li><a href="#services">3. What gets deployed</a></li>
+    <li><a href="#envs">4. Environments</a></li>
+    <li><a href="#backend">5. Backend repo</a></li>
+    <li><a href="#frontend">6. Frontend repo</a></li>
+    <li><a href="#aiblock">7. AI block repo</a></li>
+    <li><a href="#agentic">8. Agentic deployment (prototypes)</a></li>
+    <li><a href="#routing">9. Routing and call graph</a></li>
+    <li><a href="#config">10. Configuration and secrets</a></li>
+    <li><a href="#cron">11. Scheduled jobs</a></li>
+    <li><a href="#infra">12. What it depends on in AWS</a></li>
+    <li><a href="#runbooks">13. Runbooks</a></li>
+    <li><a href="#trouble">14. Troubleshooting</a></li>
+    <li><a href="#findings">15. Review findings</a></li>
+    <li><a href="#refs">16. Related docs</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- ================================================================ -->
+<section id="glance">
+<h2>1. At a glance</h2>
+<div class="callout warn"><strong>Update: everything now runs on <code>aimw-prod-eks-cluster</code>.</strong> Dev, stage and prod (namespaces <code>development</code>, <code>stage</code>, <code>production</code>), Keycloak (namespace <code>keycloak</code>) and the prototypes of all three environments (namespace <code>agent</code>, behind Traefik) run on <code>aimw-prod-eks-cluster</code>, at <code>onyx-workbench-dev.genpact.ai</code>, <code>onyx-workbench-stage.genpact.ai</code> and <code>onyx-workbench.genpact.ai</code>. Every workflow deploys there, and CI uses a GitHub OIDC role instead of access keys. The old cluster <code>aimw-dev-eks-cluster</code> now holds only <code>kube-system</code> and a placeholder ALB ingress; nothing is deployed to it. The cluster names and hostnames below are updated; other details (ingress-nginx, the <code>genpact.click</code> routing in §9, the CI IAM user) still describe the setup at the time of writing.</div>
+<p>Seven long-running services, from three repos, are deployed with GitHub Actions into Kubernetes namespaces on <strong>one EKS cluster, <code>aimw-prod-eks-cluster</code></strong>. Each environment is a namespace on that cluster: <code>development</code>, <code>stage</code> and <code>production</code>. Every repo follows the same pattern:</p>
+<ol>
+  <li><strong>Dev is automatic.</strong> A merge to <code>main</code> that touches a service's folder runs quality gates, builds a Docker image tagged with the commit SHA, pushes it to that service's <em>dev</em> ECR repo, and runs <code>kubectl apply</code> on the <code>development</code> namespace.</li>
+  <li><strong>Stage and prod are manual promotions.</strong> Someone runs a "Promote" workflow with a commit SHA. After a GitHub environment approval, the workflow copies that exact image into the stage or prod ECR repo, with no rebuild, and applies the same manifests to the target namespace.</li>
+</ol>
+<div class="cards">
+  <div class="card"><div class="k">Repos</div><div class="v">3</div><div class="d">backend, frontend, ai-block</div></div>
+  <div class="card"><div class="k">Services</div><div class="v">7</div><div class="d">backend, lifecycle manager, frontend, attractor (gRPC), 3 agents</div></div>
+  <div class="card"><div class="k">Cluster</div><div class="v">aimw-prod-eks-cluster</div><div class="d">Prod too, in namespace <code>production</code></div></div>
+  <div class="card"><div class="k">Image tag</div><div class="v">Commit SHA</div><div class="d">The promotion key across envs</div></div>
+  <div class="card"><div class="k">Manifests</div><div class="v">envsubst + kubectl apply</div><div class="d">No Helm, Kustomize or Argo CD</div></div>
+  <div class="card"><div class="k">AWS auth from CI</div><div class="v">Static access keys</div><div class="d">Repo secrets <code>AWS_ACCESS_KEY_ID</code> / <code>_SECRET_</code></div></div>
+  <div class="card"><div class="k">Notifications</div><div class="v">Microsoft Teams</div><div class="d"><code>.github/scripts/teams-notify.sh</code></div></div>
+  <div class="card"><div class="k">Generated prototypes</div><div class="v">CodeBuild, not Actions</div><div class="d">S3 upload triggers build and deploy, see <a href="#agentic">§8</a></div></div>
+</div>
+<div class="callout warn"><strong>All environments share one cluster.</strong> Every workflow, including the prod promotions, sets <code>EKS_CLUSTER_NAME: aimw-prod-eks-cluster</code>. "Prod" is a namespace next to dev and stage, not a separate cluster. The old <code>aimw-dev-eks-cluster</code> receives nothing from these pipelines (<a href="#findings">A1</a>).</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="flow">
+<h2>2. Build once, promote by SHA</h2>
+<div class="diagram">
+<svg viewBox="0 0 1240 470" role="img" aria-label="Pipeline: dev builds on merge, stage and prod promote the same image by commit SHA after approval; all deploy to namespaces on aimw-prod-eks-cluster">
+  <defs>
+    <marker id="ar-dev" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="dev"/></marker>
+    <marker id="ar-stage" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="stage"/></marker>
+    <marker id="ar-prod" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="prod"/></marker>
+    <marker id="ar-n" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="neutral"/></marker>
+  </defs>
+
+  <!-- lane labels -->
+  <text x="20" y="30" class="lane dev" style="stroke:none">DEV · automatic on merge to main (path-filtered)</text>
+  <text x="20" y="175" class="lane stage" style="stroke:none">STAGE · manual "Promote to Stage" with a SHA</text>
+  <text x="20" y="320" class="lane prod" style="stroke:none">PROD · manual "Promote to Prod" with a SHA</text>
+  <text x="600" y="320" class="s">source: stage, or dev for hotfixes</text>
+
+  <!-- DEV row y=45 -->
+  <g><rect class="box" x="20" y="45" width="170" height="64" rx="8"/><rect class="bar dev" x="20" y="53" width="4" height="48" rx="2"/>
+    <text class="t" x="34" y="70">PR checks</text><text class="s" x="34" y="88">lint · types · tests · CodeQL</text></g>
+  <g><rect class="box" x="215" y="45" width="170" height="64" rx="8"/><rect class="bar dev" x="215" y="53" width="4" height="48" rx="2"/>
+    <text class="t" x="229" y="70">Merge to main</text><text class="s" x="229" y="88">or workflow_dispatch</text></g>
+  <g><rect class="box" x="410" y="45" width="170" height="64" rx="8"/><rect class="bar dev" x="410" y="53" width="4" height="48" rx="2"/>
+    <text class="t" x="424" y="70">Quality gates again</text><text class="s" x="424" y="88">backend: coverage ≥ 80%</text></g>
+  <g><rect class="box" x="605" y="45" width="170" height="64" rx="8"/><rect class="bar dev" x="605" y="53" width="4" height="48" rx="2"/>
+    <text class="t" x="619" y="70">docker build + push</text><text class="s" x="619" y="88">dev ECR · tag &lt;SHA&gt;</text></g>
+  <g><rect class="box" x="800" y="45" width="170" height="64" rx="8"/><rect class="bar dev" x="800" y="53" width="4" height="48" rx="2"/>
+    <text class="t" x="814" y="70">envsubst | kubectl apply</text><text class="s" x="814" y="88">rollout status · Teams</text></g>
+  <path class="a dev" d="M190,77 L213,77" marker-end="url(#ar-dev)"/>
+  <path class="a dev" d="M385,77 L408,77" marker-end="url(#ar-dev)"/>
+  <path class="a dev" d="M580,77 L603,77" marker-end="url(#ar-dev)"/>
+  <path class="a dev" d="M775,77 L798,77" marker-end="url(#ar-dev)"/>
+
+  <!-- STAGE row y=190 -->
+  <g><rect class="box" x="20" y="190" width="170" height="64" rx="8"/><rect class="bar stage" x="20" y="198" width="4" height="48" rx="2"/>
+    <text class="t" x="34" y="215">Validate SHA</text><text class="s" x="34" y="233">exists in dev ECR?</text></g>
+  <g><rect class="box" x="215" y="190" width="170" height="64" rx="8"/><rect class="bar stage" x="215" y="198" width="4" height="48" rx="2"/>
+    <text class="t" x="229" y="215">Approval</text><text class="s" x="229" y="233">GitHub env "stage"</text></g>
+  <g><rect class="box" x="410" y="190" width="170" height="64" rx="8"/><rect class="bar stage" x="410" y="198" width="4" height="48" rx="2"/>
+    <text class="t" x="424" y="215">Copy image</text><text class="s" x="424" y="233">pull dev · tag · push stage</text></g>
+  <g><rect class="box" x="605" y="190" width="170" height="64" rx="8"/><rect class="bar stage" x="605" y="198" width="4" height="48" rx="2"/>
+    <text class="t" x="619" y="215">Alembic Job</text><text class="s" x="619" y="233">backend only · must succeed</text></g>
+  <g><rect class="box" x="800" y="190" width="170" height="64" rx="8"/><rect class="bar stage" x="800" y="198" width="4" height="48" rx="2"/>
+    <text class="t" x="814" y="215">envsubst | kubectl apply</text><text class="s" x="814" y="233">rollout status · Teams</text></g>
+  <path class="a stage" d="M190,222 L213,222" marker-end="url(#ar-stage)"/>
+  <path class="a stage" d="M385,222 L408,222" marker-end="url(#ar-stage)"/>
+  <path class="a stage" d="M580,222 L603,222" marker-end="url(#ar-stage)"/>
+  <path class="a stage" d="M775,222 L798,222" marker-end="url(#ar-stage)"/>
+
+  <!-- PROD row y=335 -->
+  <g><rect class="box" x="20" y="335" width="170" height="64" rx="8"/><rect class="bar prod" x="20" y="343" width="4" height="48" rx="2"/>
+    <text class="t" x="34" y="360">Validate SHA</text><text class="s" x="34" y="378">in stage (or dev) ECR</text></g>
+  <g><rect class="box" x="215" y="335" width="170" height="64" rx="8"/><rect class="bar prod" x="215" y="343" width="4" height="48" rx="2"/>
+    <text class="t" x="229" y="360">Approval</text><text class="s" x="229" y="378">GitHub env "prod"</text></g>
+  <g><rect class="box" x="410" y="335" width="170" height="64" rx="8"/><rect class="bar prod" x="410" y="343" width="4" height="48" rx="2"/>
+    <text class="t" x="424" y="360">Copy image</text><text class="s" x="424" y="378">source → prod ECR</text></g>
+  <g><rect class="box" x="605" y="335" width="170" height="64" rx="8"/><rect class="bar prod" x="605" y="343" width="4" height="48" rx="2"/>
+    <text class="t" x="619" y="360">Alembic Job</text><text class="s" x="619" y="378">backend only · must succeed</text></g>
+  <g><rect class="box" x="800" y="335" width="170" height="64" rx="8"/><rect class="bar prod" x="800" y="343" width="4" height="48" rx="2"/>
+    <text class="t" x="814" y="360">envsubst | kubectl apply</text><text class="s" x="814" y="378">rollout status · Teams</text></g>
+  <path class="a prod" d="M190,367 L213,367" marker-end="url(#ar-prod)"/>
+  <path class="a prod" d="M385,367 L408,367" marker-end="url(#ar-prod)"/>
+  <path class="a prod" d="M580,367 L603,367" marker-end="url(#ar-prod)"/>
+  <path class="a prod" d="M775,367 L798,367" marker-end="url(#ar-prod)"/>
+
+  <!-- image reuse -->
+  <path class="a neutral dash" d="M690,109 C690,150 495,150 495,188" marker-end="url(#ar-n)"/>
+  <text class="s" x="700" y="150">same image, same SHA</text>
+  <path class="a neutral dash" d="M495,254 L495,333" marker-end="url(#ar-n)"/>
+  <text class="s" x="502" y="300">stage → prod</text>
+
+  <!-- cluster -->
+  <rect class="cluster" x="1005" y="40" width="220" height="370" rx="10"/>
+  <text class="t" x="1017" y="62">aimw-prod-eks-cluster</text>
+  <g><rect class="box" x="1020" y="80" width="190" height="40" rx="7"/><rect class="bar dev" x="1020" y="86" width="4" height="28" rx="2"/>
+    <text class="t" x="1032" y="105">ns development</text></g>
+  <g><rect class="box" x="1020" y="202" width="190" height="40" rx="7"/><rect class="bar stage" x="1020" y="208" width="4" height="28" rx="2"/>
+    <text class="t" x="1032" y="227">ns stage</text></g>
+  <g><rect class="box" x="1020" y="347" width="190" height="40" rx="7"/><rect class="bar prod" x="1020" y="353" width="4" height="28" rx="2"/>
+    <text class="t" x="1032" y="372">ns production</text></g>
+  <path class="a dev" d="M970,77 C995,77 995,100 1018,100" marker-end="url(#ar-dev)"/>
+  <path class="a stage" d="M970,222 L1018,222" marker-end="url(#ar-stage)"/>
+  <path class="a prod" d="M970,367 L1018,367" marker-end="url(#ar-prod)"/>
+
+  <rect class="gone" x="1005" y="420" width="220" height="40" rx="8"/>
+  <text class="s" x="1017" y="438">aimw-dev-eks-cluster (old)</text>
+  <text class="s" x="1017" y="452">not targeted by any workflow</text>
+</svg>
+</div>
+<ul>
+  <li><strong>Promotion copies images; it never rebuilds them.</strong> <code>docker pull</code> from the source repo, <code>docker tag</code>, then <code>docker push</code> to the target repo with the same SHA tag. What was tested in dev is byte-for-byte what runs in prod.</li>
+  <li><strong>Configuration differs per environment, the image does not.</strong> Hostnames, namespaces, ECR repo names and flags come from <em>GitHub environment variables</em> and are substituted into the manifests by <code>envsubst</code> at deploy time. The frontend is built specifically for this: see <a href="#frontend">§6</a>.</li>
+  <li><strong>Prod can promote straight from dev.</strong> Backend, frontend and ai-block prod workflows have a <code>source_env</code> choice (<code>stage</code> by default, <code>dev</code> for hotfixes). The lifecycle manager always promotes from the previous environment.</li>
+  <li><strong>Approvals come from GitHub Environments.</strong> The <code>stage</code> and <code>prod</code> environments have required reviewers (see <a href="#envs">§4</a>). The un-gated <code>validate</code> job runs first, so a wrong SHA fails before anyone is asked to approve.</li>
+</ul>
+</section>
+
+<!-- ================================================================ -->
+<section id="services">
+<h2>3. What gets deployed</h2>
+<p class="small muted">Kubernetes names follow <code>ai-maestro-workbench-&lt;ENV&gt;-&lt;svc&gt;-*</code>, with <code>ENV</code> = <code>dev</code> / <code>stage</code> / <code>prod</code>. Some agent Service names have no env prefix; namespaces keep them apart. Resources are requests → limits.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Service</th><th>Source</th><th>Dev workflow</th><th>ECR repos dev → stage → prod</th><th>Kubernetes objects</th><th>Port / exposure</th><th>Scale · resources</th></tr></thead>
+<tbody>
+<tr><td><strong>Backend (BFF)</strong></td><td>backend repo, <code>backend/</code></td><td><code>build-and-deploy.yml</code> on <code>backend/**</code></td><td><code>aimw-dev-ecr-backend</code> → <code>aimw-stage-ecr-backend</code> → <code>aimw-prod-ecr-backend</code></td><td>Deployment <code>-backend-deploy</code> + OTel collector sidecar, Service <code>-backend-svc</code>, HPA, Ingress, OTel ConfigMap, 8 CronJobs, Alembic Job (stage/prod)</td><td>8080 · <strong>ALB</strong> at <code>&lt;host&gt;/AIMBackend</code></td><td>HPA 1/1 · 250m/256Mi → 500m/512Mi</td></tr>
+<tr><td><strong>Prototype lifecycle manager</strong></td><td>backend repo, <code>prototype-lifecycle-manager/</code></td><td><code>LifecycleManagement-dev.yml</code></td><td><code>aimw-{dev,stage,prod}-ecr-lifecycle-management</code></td><td>Deployment <code>-lifecycle-manager-deploy</code>, Service <code>-lifecycle-manager-svc</code>, ConfigMap <code>-lifecycle-manager-config</code></td><td>50052 · in-cluster</td><td>1 replica · 250m/256Mi → 500m/512Mi · 60 s graceful stop</td></tr>
+<tr><td><strong>Frontend (SPA)</strong></td><td>frontend repo (root)</td><td><code>fe-build-deploy.yml</code> on any path except <code>ai-maestro-ux/**</code></td><td><code>aimw-{dev,stage,prod}-ecr-frontend</code></td><td>Deployment <code>-frontend-deploy</code> (nginx, non-root), Service, HPA, Ingress</td><td>8080 · <strong>ALB</strong> at <code>&lt;host&gt;/ai-maestro</code>, <code>/</code> → 301</td><td>HPA 1–3 · 250m/256Mi → 500m/512Mi</td></tr>
+<tr><td><strong>Attractor service (gRPC)</strong></td><td>ai-block repo, <code>attractor-service/</code></td><td><code>build-and-deploy.yml</code></td><td><code>aimw-{dev,stage,prod}-ecr-backend-grpc</code></td><td>Deployment <code>-grpc-deploy</code>, Service <code>ai-maestro-workbench-grpc-svc</code>, HPA</td><td>50051 · in-cluster</td><td>HPA 1–3 · 500m/512Mi → 2000m/1Gi</td></tr>
+<tr><td><strong>Intake &amp; discovery agent</strong></td><td>ai-block, <code>intake-discovery-agent/</code></td><td><code>build-and-deploy-intake-discovery.yml</code></td><td><code>{dev,stage,prod}-intake-discovery-agent</code></td><td>Deployment <code>-intake-discovery-deploy</code>, Service <code>intake-discovery-agent-svc</code>, HPA</td><td>8002 · in-cluster</td><td>HPA 1–3 · 500m/512Mi → 1000m/1Gi</td></tr>
+<tr><td><strong>Prototype design agent</strong></td><td>ai-block, <code>prototype-design-agent/</code></td><td><code>build-and-deploy-prototype-design.yml</code></td><td><code>{dev,stage,prod}-prototype-design-agent</code></td><td>Deployment <code>-prototype-design-deploy</code>, Service <code>prototype-design-agent-svc</code>, HPA</td><td>8003 · in-cluster</td><td>HPA 1–3 · 250m/256Mi → 500m/512Mi</td></tr>
+<tr><td><strong>Intelligent spine</strong></td><td>ai-block, <code>intelligent-spine/</code></td><td><code>build-and-deploy-intelligent-spine.yml</code></td><td><code>{dev,stage,prod}-intelligent-spine</code></td><td>Deployment <code>-intelligent-spine-deploy</code>, Service <code>intelligent-spine-svc</code>, HPA</td><td>8004 · in-cluster</td><td>HPA 1–3 · 250m/256Mi → 500m/512Mi</td></tr>
+</tbody></table></div>
+<p class="small">Every service runs as the service account <strong><code>aimw-backend-sa</code></strong>; the frontend disables token automounting. Every container uses <code>imagePullPolicy: Always</code> with a <code>/health</code> readiness and liveness probe; the attractor service and the lifecycle manager are exceptions, without HTTP probes.</p>
+<p class="small muted">Also in these repos, but not part of the app deployment: <code>ux-prototype-deploy.yml</code> (frontend) publishes <code>ai-maestro-ux/</code> to GitHub Pages; <code>playwright-tests.yml</code> and <code>robot-tests.yml</code> (backend) are manually run UI test suites against dev; <code>codeql.yml</code> runs code scanning.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="envs">
+<h2>4. Environments</h2>
+<div class="table-wrap"><table>
+<thead><tr><th></th><th><span class="env dev">dev</span></th><th><span class="env stage">stage</span></th><th><span class="env prod">prod</span></th></tr></thead>
+<tbody>
+<tr><td>How it deploys</td><td>Push to <code>main</code> (path-filtered) or manual dispatch</td><td>Manual "Promote to Stage" with a SHA</td><td>Manual "Promote to Prod" with a SHA and source env</td></tr>
+<tr><td>Cluster / namespace</td><td><code>aimw-prod-eks-cluster</code> / <code>development</code></td><td><code>aimw-prod-eks-cluster</code> / <code>stage</code></td><td><code>aimw-prod-eks-cluster</code> / <code>production</code></td></tr>
+<tr><td>Hostname</td><td><code>onyx-workbench-dev.genpact.ai</code></td><td><code>onyx-workbench-stage.genpact.ai</code></td><td><code>onyx-workbench.genpact.ai</code></td></tr>
+<tr><td>Approval (backend, frontend)</td><td>none</td><td>one required reviewer (GitHub <code>stage</code> environment settings)</td><td>one required reviewer (GitHub <code>prod</code> environment settings)</td></tr>
+<tr><td>Approval (ai-block)</td><td>none</td><td>one required reviewer (GitHub <code>stage</code> environment settings)</td><td>one required reviewer (GitHub <code>prod</code> environment settings)</td></tr>
+<tr><td>DB migrations (backend)</td><td><strong>Not run</strong>; do it by hand (<a href="#runbooks">§13</a>)</td><td>Alembic Job before deploy; failure stops the deploy</td><td>Alembic Job before deploy; failure stops the deploy</td></tr>
+<tr><td>Trace sampling baseline</td><td>100%</td><td>0% (errors, slow and job traces still kept)</td><td>2%</td></tr>
+<tr><td>Rollout timeout (backend)</td><td>180 s</td><td>180 s</td><td>300 s</td></tr>
+<tr><td>CronJobs on deploy</td><td>Deleted by label, then re-applied</td><td>Applied only (removed jobs linger)</td><td>Applied only (removed jobs linger)</td></tr>
+<tr><td>Frontend Keycloak authority</td><td><code>ai-maestro-dev…/keycloak/realms/bff-realm</code></td><td><code>ai-maestro-stage…/keycloak/realms/bff-realm</code></td><td><code>ai-maestro…/keycloak/realms/bff-realm</code></td></tr>
+<tr><td>Builder remote (frontend)</td><td><code>dev.builder.maestro…</code></td><td><code>qa.builder.maestro…</code></td><td><code>builder.maestro…</code></td></tr>
+</tbody></table></div>
+<p class="small muted">There are no deployment branch policies on any environment. The <code>beta1</code> namespace that exists on the cluster is not deployed by any workflow on <code>main</code>; the <code>beta-1/*</code> branches were not reviewed.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="backend">
+<h2>5. Backend repo (<code>ai-maestro-workbench-backend</code>)</h2>
+<h3>Dev: <code>build-and-deploy.yml</code></h3>
+<ol>
+  <li><strong>Gates in parallel:</strong> <code>ruff check</code>, <code>ruff format --check</code>, <code>pyright</code>, <code>uv lock --check</code>, and pytest against a Postgres 16 service container with <code>--cov-fail-under=80</code>.</li>
+  <li><strong>Build:</strong> <code>docker build ./backend</code>, tagged <code>:&lt;SHA&gt;</code> and <code>:ai-maestro-workbench-backend</code>, pushed to <code>aimw-dev-ecr-backend</code>.</li>
+  <li><strong>Deploy:</strong> <code>envsubst &lt; be-deployment.yml | kubectl apply</code>, then <code>kubectl rollout status</code> (180 s).</li>
+  <li><strong>CronJobs:</strong> delete everything labelled <code>app=ai-maestro-workbench-dev-cron</code>, then re-apply <code>be-cronjobs.yml</code>.</li>
+  <li><strong>Health check:</strong> port-forward to the Service and <code>curl /health</code>. This step only logs; it never fails the job.</li>
+  <li><strong>Notify:</strong> Teams message with every job's result; a summary table goes to the run page.</li>
+</ol>
+<p>The concurrency group <code>build-deploy-dev-&lt;ref&gt;</code> cancels an in-flight dev deploy when a newer commit lands.</p>
+
+<h3>Stage / prod: <code>promote-staging.yml</code>, <code>promote-prod.yml</code></h3>
+<p>Validate the SHA, wait for approval, copy the image, then run the <strong>Alembic Job</strong> <code>ai-maestro-workbench-&lt;ENV&gt;-backend-alembic-migrate</code> (<code>alembic upgrade head</code>, waits up to 180 s, dumps logs and fails on error). Then deploy, health-check and apply the CronJobs. Promotions never cancel each other (<code>cancel-in-progress: false</code>).</p>
+<div class="callout warn">The migration Job must set <code>WORKBENCH_SECRETS_PREFIX=/aimw/&lt;ENV&gt;</code>, which the manifest does. Without it, <code>alembic/env.py</code> falls back to <code>/aimw/stage</code> and would migrate the stage database from any environment.</div>
+
+<h3>What <code>be-deployment.yml</code> contains</h3>
+<ul>
+  <li><strong>OTel collector sidecar</strong> (<code>aws-otel-collector:v0.43.3</code>) runs as a native sidecar (init container with <code>restartPolicy: Always</code>). It listens on loopback only and exports traces to X-Ray, metrics as EMF to <code>/aws/aimw/&lt;ENV&gt;/backend/otel-metrics</code> (7 days), and logs to <code>/aws/aimw/&lt;ENV&gt;/backend/app-logs</code> (30 days). Tail sampling always keeps 4xx/5xx, errors, job/build traces and slow non-stream requests; the rest is sampled at <code>TRACE_SAMPLE_PCT</code>.</li>
+  <li><strong>Backend container:</strong> app settings via env (gRPC host <code>ai-maestro-workbench-grpc-svc:50051</code>, agent URLs on 8002/8003, cookie and session timings, Asana IDs). <code>WORKBENCH_RUN_SCHEDULER=false</code> so the web pods never run scheduled jobs; CronJobs do that.</li>
+  <li><strong>Ingress</strong> (class <code>alb</code>, group <code>aimw-common-alb</code>, <code>group.order: 10</code>): host = <code>INGRESS_HOST</code>, path <code>/AIMBackend</code> → backend Service. The ACM certificate is set by annotation. It uses 24-hour sticky sessions and a 300 s idle timeout.</li>
+</ul>
+<p class="small">If you change only the OTel ConfigMap, run <code>kubectl rollout restart</code> on the deployment; a ConfigMap change does not restart pods by itself.</p>
+
+<h3>Prototype lifecycle manager</h3>
+<p>The lifecycle manager is a separate image from the same repo. <code>LifecycleManagement-dev.yml</code> builds on <code>prototype-lifecycle-manager/**</code> and applies <code>plm-configmap.yml</code> and <code>plm-deployment.yml</code>. <code>promote-lifecycleManagement.yml</code> takes a <code>target_env</code> (stage or prod) and a SHA, and always promotes from the previous environment (dev → stage, stage → prod). Like the other workflows, it deploys to <code>aimw-prod-eks-cluster</code> (set in the workflow's <code>env:</code>). The service consumes the archival-purge queue that the backend's <code>prototype-lifecycle</code> CronJob publishes to, and permanently archives prototypes after their soft-delete grace period.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="frontend">
+<h2>6. Frontend repo (<code>ai-maestro-workbench-frontend</code>)</h2>
+<p>The frontend's design rule is <strong>build once, promote everywhere</strong>. One image must serve any hostname, path and Keycloak realm. Three mechanisms make that work:</p>
+<ol>
+  <li><strong>Placeholder base path.</strong> CI runs <code>vite build --base=/__BASE_PATH__/</code>. At container start, <code>docker/18-substitute-base-path.sh</code> replaces <code>__BASE_PATH__</code> and <code>__BACKEND_PREFIX__</code> with the pod's <code>CONTEXT_PATH</code> and <code>BACKEND_PREFIX</code>.</li>
+  <li><strong>Runtime config, not build-time config.</strong> <code>VITE_*</code> values (Keycloak authority, client ID, redirect URIs, BFF base URL, builder remote) are pod env vars. nginx renders them into <code>config.js</code> at startup, and the app reads that file. The <code>ENV</code> defaults baked into the Dockerfile are dev values used only when nothing is passed.</li>
+  <li><strong>Path normalisation.</strong> <code>.github/scripts/apply-deployment.sh</code> normalises <code>CONTEXT_PATH</code> and <code>BACKEND_PREFIX</code> to <code>/x</code> form before running <code>envsubst</code>, because a trailing slash would 404 every asset. It fails fast if <code>ENV</code>, <code>NAMESPACE</code>, <code>IMAGE_URI</code>, <code>INGRESS_HOST</code> or <code>CONTEXT_PATH</code> is missing.</li>
+</ol>
+<p><strong>Pipeline:</strong> lint, typecheck and tests (with a Vitest coverage report) → <code>npm ci</code> + <code>vite build</code> → <code>docker build</code> (nginx-unprivileged, UID 101) → push to <code>aimw-dev-ecr-frontend</code> → <code>apply-deployment.sh</code> → rollout status. Promotions copy the image and run the same script with that environment's variables.</p>
+<p><strong>Ingress</strong> (class <code>alb</code>, group <code>aimw-common-alb</code>, <code>group.order: 10</code>):</p>
+<ul>
+  <li><code>/</code> (exact) returns an ALB-level 301 to <code>&lt;CONTEXT_PATH&gt;/</code>.</li>
+  <li><code>/ai-maestro</code> (prefix) goes to the frontend Service.</li>
+</ul>
+<p>nginx in the pod also reverse-proxies API calls to <code>http://ai-maestro-workbench-&lt;ENV&gt;-backend-svc:8080</code> (<code>API_BACKEND_URL</code>).</p>
+<p class="small muted">The repo's own <code>DEPLOYMENT.md</code> (530 lines) explains the nginx config, the runtime config resolution order and the context path per environment in depth.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="aiblock">
+<h2>7. AI block repo (<code>ai-maestro-workbench-ai-block</code>)</h2>
+<p>A monorepo with four services, each with its own dev workflow triggered by its own folder:</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Service (dropdown value)</th><th>Folder · manifest</th><th>Dev workflow</th><th>ECR (dev / stage → prod)</th></tr></thead>
+<tbody>
+<tr><td><code>attractor-service</code></td><td><code>attractor-service/grpc-deployment.yaml</code></td><td><code>build-and-deploy.yml</code></td><td><code>aimw-{dev,stage}-ecr-backend-grpc</code> → <code>aimw-prod-ecr-backend-grpc</code></td></tr>
+<tr><td><code>intelligent-spine</code></td><td><code>intelligent-spine/deployment.yaml</code></td><td><code>build-and-deploy-intelligent-spine.yml</code></td><td><code>{dev,stage}-intelligent-spine</code> → <code>prod-intelligent-spine</code></td></tr>
+<tr><td><code>intake-discovery-agent</code></td><td><code>intake-discovery-agent/deployment.yaml</code></td><td><code>build-and-deploy-intake-discovery.yml</code></td><td><code>{dev,stage}-intake-discovery-agent</code> → <code>prod-intake-discovery-agent</code></td></tr>
+<tr><td><code>prototype-design-agent</code></td><td><code>prototype-design-agent/deployment.yaml</code></td><td><code>build-and-deploy-prototype-design.yml</code></td><td><code>{dev,stage}-prototype-design-agent</code> → <code>prod-prototype-design-agent</code></td></tr>
+</tbody></table></div>
+<p><code>promote-to-stage.yml</code> and <code>promote-to-prod.yml</code> are shared by all four services. You pick the <strong>service</strong> from a dropdown, plus the SHA (and source env for prod). A <code>setup</code> job maps the service to its folder, manifest and ECR repos. The run title shows <em>service @ SHA (from env)</em>, so approvers can see what they are approving. Concurrency is per service, so promoting two different services in parallel is fine. Readiness probes gate each rollout, so a successful <code>kubectl rollout status</code> means a healthy service.</p>
+<p class="small muted">The repo has three overlapping handover docs: <code>AI-DEPLOYMENT.md</code> (the most complete, with a troubleshooting cheat sheet), <code>AI-DEPLOYMENT-OVERVIEW.md</code> and <code>DEPLOYMENT.md</code>.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="agentic">
+<h2>8. Agentic deployment (generated prototypes)</h2>
+<p>The Workbench also deploys what its users generate. Every successful build becomes its own container, served at <code>https://&lt;env host&gt;/&lt;build_id&gt;</code>. This path uses <strong>no GitHub Actions</strong>. It is an event-driven pipeline (S3 → EventBridge → CodeBuild → ECR → EKS, with a Lambda for teardown) defined in the Terraform module <code>modules/agentic-deploy</code> and wired in the root <code>main.tf</code> as <code>module.agentic_deploy</code>. One pipeline serves dev, stage and prod; it reads the environment from the S3 key. The infra KT §9 lists the AWS resources. This section follows one build from start to finish.</p>
+
+<div class="diagram">
+<svg viewBox="0 0 1200 460" role="img" aria-label="Agentic deployment: Attractor uploads a workspace to S3, EventBridge starts CodeBuild, which pushes to ECR, applies to the agent namespace and sends a result event that reaches the backend webhook. Teardown: backend or lifecycle manager sends an event that invokes a Lambda which deletes the Kubernetes objects.">
+  <defs>
+    <marker id="ar-ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="ag"/></marker>
+    <marker id="ar-n2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse" markerUnits="userSpaceOnUse"><path d="M0,0 L10,5 L0,10 z" class="neutral"/></marker>
+  </defs>
+
+  <text x="20" y="24" class="lane ag" style="stroke:none">DEPLOY · fires when a Dockerfile lands in S3</text>
+
+  <!-- row A y=36 -->
+  <g><rect class="box" x="20" y="36" width="170" height="64" rx="8"/><rect class="bar ag" x="20" y="44" width="4" height="48" rx="2"/>
+    <text class="t" x="34" y="61">Backend</text><text class="s" x="34" y="79">build/generate → gRPC</text></g>
+  <g><rect class="box" x="215" y="36" width="170" height="64" rx="8"/><rect class="bar ag" x="215" y="44" width="4" height="48" rx="2"/>
+    <text class="t" x="229" y="61">Attractor service</text><text class="s" x="229" y="79">generates app · uploads</text></g>
+  <g><rect class="box" x="410" y="36" width="170" height="64" rx="8"/><rect class="bar ag" x="410" y="44" width="4" height="48" rx="2"/>
+    <text class="t" x="424" y="61">S3 artifacts</text><text class="s" x="424" y="79">attractor/&lt;env&gt;/builds/…</text></g>
+  <g><rect class="box" x="605" y="36" width="170" height="64" rx="8"/><rect class="bar ag" x="605" y="44" width="4" height="48" rx="2"/>
+    <text class="t" x="619" y="61">EventBridge</text><text class="s" x="619" y="79">rule …-s3-trigger</text></g>
+  <g><rect class="box" x="800" y="36" width="170" height="64" rx="8"/><rect class="bar ag" x="800" y="44" width="4" height="48" rx="2"/>
+    <text class="t" x="814" y="61">CodeBuild</text><text class="s" x="814" y="79">aimw-dev-agentic-deploy</text></g>
+  <g><rect class="box" x="1005" y="36" width="170" height="64" rx="8"/><rect class="bar ag" x="1005" y="44" width="4" height="48" rx="2"/>
+    <text class="t" x="1019" y="61">ECR</text><text class="s" x="1019" y="79">…-ecr-agentic-deploy</text></g>
+  <path class="a ag" d="M190,68 L213,68" marker-end="url(#ar-ag)"/>
+  <path class="a ag" d="M385,68 L408,68" marker-end="url(#ar-ag)"/>
+  <path class="a ag" d="M580,68 L603,68" marker-end="url(#ar-ag)"/>
+  <path class="a ag" d="M775,68 L798,68" marker-end="url(#ar-ag)"/>
+  <path class="a ag" d="M970,68 L1003,68" marker-end="url(#ar-ag)"/>
+  <text class="s" x="976" y="60">push</text>
+
+  <!-- row B y=146 -->
+  <g><rect class="box" x="800" y="146" width="170" height="64" rx="8"/><rect class="bar ag" x="800" y="154" width="4" height="48" rx="2"/>
+    <text class="t" x="814" y="171">EKS · ns agent</text><text class="s" x="814" y="189">aimw-prod-eks-cluster</text></g>
+  <g><rect class="box" x="1005" y="146" width="170" height="64" rx="8"/><rect class="bar ag" x="1005" y="154" width="4" height="48" rx="2"/>
+    <text class="t" x="1019" y="171">EventBridge</text><text class="s" x="1019" y="189">PrototypeDeployResult</text></g>
+  <path class="a ag" d="M860,100 L860,144" marker-end="url(#ar-ag)"/>
+  <text class="s" x="866" y="128">kubectl apply</text>
+  <path class="a ag" d="M940,100 C940,125 1090,120 1090,144" marker-end="url(#ar-ag)"/>
+
+  <!-- row C y=256 -->
+  <g><rect class="box" x="1005" y="256" width="170" height="64" rx="8"/><rect class="bar ag" x="1005" y="264" width="4" height="48" rx="2"/>
+    <text class="t" x="1019" y="281">API destinations ×3</text><text class="s" x="1019" y="299">dev · stage · prod</text></g>
+  <g><rect class="box" x="800" y="256" width="170" height="64" rx="8"/><rect class="bar ag" x="800" y="264" width="4" height="48" rx="2"/>
+    <text class="t" x="814" y="281">Backend webhook</text><text class="s" x="814" y="299">own env only · settles</text></g>
+  <path class="a ag" d="M1090,210 L1090,254" marker-end="url(#ar-ag)"/>
+  <path class="a ag" d="M1005,288 L972,288" marker-end="url(#ar-ag)"/>
+  <text class="s" x="800" y="338">POST …/deploy-build · X-Webhook-Secret</text>
+
+  <!-- teardown -->
+  <text x="20" y="360" class="lane neutral" style="stroke:none">TEARDOWN · fires on a PrototypeTeardown event</text>
+  <g><rect class="box" x="20" y="372" width="170" height="64" rx="8"/><rect class="bar neutral" x="20" y="380" width="4" height="48" rx="2"/>
+    <text class="t" x="34" y="397">Backend</text><text class="s" x="34" y="415">or lifecycle manager</text></g>
+  <g><rect class="box" x="215" y="372" width="170" height="64" rx="8"/><rect class="bar neutral" x="215" y="380" width="4" height="48" rx="2"/>
+    <text class="t" x="229" y="397">EventBridge</text><text class="s" x="229" y="415">rule …-teardown-trigger</text></g>
+  <g><rect class="box" x="410" y="372" width="170" height="64" rx="8"/><rect class="bar neutral" x="410" y="380" width="4" height="48" rx="2"/>
+    <text class="t" x="424" y="397">Lambda</text><text class="s" x="424" y="415">aimw-dev-agentic-teardown</text></g>
+  <g><rect class="box" x="605" y="372" width="170" height="64" rx="8"/><rect class="bar neutral" x="605" y="380" width="4" height="48" rx="2"/>
+    <text class="t" x="619" y="397">EKS · ns agent</text><text class="s" x="619" y="415">DELETE deploy/svc/hpa/ing</text></g>
+  <path class="a neutral" d="M190,404 L213,404" marker-end="url(#ar-n2)"/>
+  <path class="a neutral" d="M385,404 L408,404" marker-end="url(#ar-n2)"/>
+  <path class="a neutral" d="M580,404 L603,404" marker-end="url(#ar-n2)"/>
+</svg>
+</div>
+
+<h3>Deploy, step by step</h3>
+<ol>
+  <li><strong>Build starts.</strong> <code>POST /api/v1/prototypes/{id}/build/generate</code> on the backend reserves spend and calls the Attractor service's <code>ExecutePipeline</code> over gRPC. Progress streams to the UI over the Socket.IO room <code>build:{prototypeId}</code>.</li>
+  <li><strong>Attractor uploads the workspace.</strong> When the generated app (the "showcase") passes, Attractor uploads the whole workspace, with the <code>Dockerfile</code> at its root, to <code>s3://aimw-dev-s3-artifacts-210039345491/attractor/&lt;env&gt;/builds/&lt;build_id&gt;/workspace/</code>. The <code>&lt;env&gt;</code> segment comes from the Attractor pod's own environment (<code>effective_s3_prefix</code>). The generated Dockerfile bakes in <code>ENV WORKBENCH_RUN_ID=&lt;build_id&gt;</code>, so the app mounts itself under <code>/&lt;build_id&gt;</code>.</li>
+  <li><strong>S3 → EventBridge.</strong> The artifacts bucket has EventBridge notifications on. Rule <code>aimw-dev-agentic-deploy-s3-trigger</code> matches <em>Object Created</em> on key wildcard <code>attractor/*/Dockerfile</code> and starts CodeBuild with the object key in <code>S3_OBJECT_KEY</code>.</li>
+  <li><strong>CodeBuild builds and deploys.</strong> Project <code>aimw-dev-agentic-deploy</code> (buildspec inline in <code>modules/agentic-deploy/main.tf</code>; <code>amazonlinux2-x86_64-standard:5.0</code>, privileged, <code>BUILD_GENERAL1_SMALL</code>, 15-minute timeout):
+    <ul>
+      <li>Parses <code>DEPLOY_ENV</code> and <code>PROTOTYPE_ID</code> from the key and fails if the key has no environment. It looks up the hostname in <code>DOMAIN_MAP</code> (from the <code>deploy_domains</code> variable) and the backend namespace in <code>BACKEND_NS_MAP</code> (hardcoded: <code>dev→development</code>, <code>stage→stage</code>, <code>prod→production</code>).</li>
+      <li>Downloads the template <code>s3://…/k8s/app-manifest.yaml</code>, syncs the workspace, takes the first <code>Dockerfile</code> found (up to 3 levels deep) and reads its <code>EXPOSE</code> line for the port (default 8080).</li>
+      <li>Builds the image and pushes two tags to <code>aimw-dev-ecr-agentic-deploy</code>: <code>&lt;id&gt;-&lt;yyyymmddHHMMSS&gt;-&lt;6-char hash&gt;</code> (the one deployed) and <code>&lt;id&gt;-latest</code>.</li>
+      <li>Fills 8 placeholders in the template with <code>sed</code>, uploads the resolved manifest next to the Dockerfile, runs <code>kubectl apply</code> into namespace <code>agent</code> on <code>aimw-prod-eks-cluster</code> (the buildspec's <code>CLUSTER_MAP</code> sends all three environments there, with ingress class <code>traefik</code>), and waits up to 300 s for the rollout.</li>
+      <li>On failure, it appends pod status, <code>describe</code> output and the last 100 log lines, and uploads the log to <code>attractor/&lt;env&gt;/builds/&lt;id&gt;/logs/build-&lt;ts&gt;.log</code>.</li>
+    </ul></li>
+  <li><strong>Result event.</strong> <code>post_build</code> always publishes <code>PrototypeDeployResult</code> (source <code>aimw.agentic</code>) with <code>env</code>, <code>prototype_id</code>, <code>build_id</code>, <code>prototype_url</code>, <code>status</code> (<code>SUCCESS</code>/<code>FAILURE</code>) and <code>logs_url</code>.</li>
+  <li><strong>Webhook.</strong> Rule <code>aimw-dev-agentic-deploy-deploy-result</code> sends the event to <strong>all three</strong> API destinations: <code>POST https://&lt;host&gt;/AIMBackend/webhooks/deploy-build</code> for dev, stage and prod. The header <code>X-Webhook-Secret</code> comes from Secrets Manager <code>/aimw/dev/deploy-webhook-secret</code>, read by Terraform. Each backend checks the secret (<code>hmac.compare_digest</code>), returns <code>204</code> if <code>env</code> is not its own, and otherwise returns <code>202</code> and does the work in the background.</li>
+  <li><strong>Backend closes the loop.</strong> <code>DeployWebhookService</code> zips the workspace into <code>workspace.zip</code>, prices the build from its <code>manifest.json</code>, settles the spend reservation, puts the prototype behind SSO for its owner (when an identity provider is configured), updates the status, and pushes <em>completed</em> or <em>failed</em> to the UI with the prototype URL.</li>
+</ol>
+
+<div class="callout warn"><strong>The ID field names are misleading.</strong> In the pipeline's events, <code>prototype_id</code> carries the Workbench <em>build</em> ID: the UUID of one build, used in the S3 folder, the Kubernetes names and the URL. <code>build_id</code> is the CodeBuild run ID, <code>aimw-dev-agentic-deploy:&lt;uuid&gt;</code>. The backend strips the prefix and tries both values against its cache and database. Teardown events have the same quirk: <code>detail.prototype_id</code> is a build ID. The names stay because the EventBridge rules, the Lambda and the backend all match on them.</div>
+
+<h3>By environment</h3>
+<div class="table-wrap"><table>
+<thead><tr><th></th><th><span class="env dev">dev</span></th><th><span class="env stage">stage</span></th><th><span class="env prod">prod</span></th></tr></thead>
+<tbody>
+<tr><td>S3 prefix (written by that env's Attractor)</td><td><code>attractor/dev/builds/</code></td><td><code>attractor/stage/builds/</code></td><td><code>attractor/prod/builds/</code></td></tr>
+<tr><td>Prototype URL</td><td><code>https://onyx-workbench-dev.genpact.ai/&lt;id&gt;</code></td><td><code>https://onyx-workbench-stage.genpact.ai/&lt;id&gt;</code></td><td><code>https://onyx-workbench.genpact.ai/&lt;id&gt;</code></td></tr>
+<tr><td><code>BFF_BACKEND_URL</code> injected into the pod</td><td><code>…-dev-backend-svc.development…:8080</code></td><td><code>…-stage-backend-svc.stage…:8080</code></td><td><code>…-prod-backend-svc.production…:8080</code></td></tr>
+<tr><td>Cluster / namespace</td><td colspan="3"><code>aimw-prod-eks-cluster</code> / <code>agent</code>, for all three. Prototypes from every environment share one namespace (<a href="#findings">B3</a>).</td></tr>
+<tr><td>CodeBuild project, ECR repo, Lambda</td><td colspan="3">One of each, shared: <code>aimw-dev-agentic-deploy</code>, <code>aimw-dev-ecr-agentic-deploy</code>, <code>aimw-dev-agentic-teardown</code></td></tr>
+</tbody></table></div>
+<p class="small muted">Hostnames come from <code>deploy_domains</code> and webhook URLs from <code>deploy_webhook_urls</code>, both in <code>terraform.tfvars</code>. A new environment needs an entry in both, or its builds fail at the hostname lookup.</p>
+
+<h3>What a generated app must do</h3>
+<p>The pipeline wraps every app in the same manifest, so the app has to fit it. Attractor's generator is written to these rules; a hand-made workspace must follow them too.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Requirement</th><th>Why</th></tr></thead>
+<tbody>
+<tr><td><code>Dockerfile</code> at the workspace root</td><td>Uploading it is the trigger, and CodeBuild builds the first Dockerfile <code>find</code> returns</td></tr>
+<tr><td><code>EXPOSE &lt;port&gt;</code> in the Dockerfile</td><td>Becomes the container, Service and Ingress port. Without it, 8080 is assumed.</td></tr>
+<tr><td>Serve everything under <code>/&lt;build_id&gt;</code></td><td>The Ingress routes the prefix <code>/&lt;id&gt;</code> with no rewrite, so the app receives the full path</td></tr>
+<tr><td><code>GET /&lt;build_id&gt;/health</code> returns 200</td><td>Readiness (starts at 10 s, every 10 s) and liveness (starts at 15 s, every 30 s) probes. Without it, the rollout times out after 300 s and the build is reported as <code>FAILURE</code>.</td></tr>
+<tr><td>Fit in 125m / 256Mi requested, 500m / 512Mi limit</td><td>Fixed in the template. One replica; the HPA is pinned at 1/1.</td></tr>
+<tr><td>Request bodies ≤ 10 MB</td><td>Ingress annotation <code>proxy-body-size: 10m</code>; larger uploads get an nginx 413</td></tr>
+<tr><td>Call the Workbench through <code>BFF_BACKEND_URL</code></td><td>Injected by the template; points at that environment's backend inside the cluster</td></tr>
+</tbody></table></div>
+
+<h3>Teardown</h3>
+<p>Prototypes are removed by an event, never by Terraform or a pipeline run. Two components publish <code>PrototypeTeardown</code> (source <code>aimw.agentic</code>, <code>detail.prototype_id</code> = build ID):</p>
+<ul>
+  <li><strong>Backend</strong> (<code>prototype_service</code>, <code>workspace_service</code>): deleting a build, a prototype or a workspace deletes the S3 prefix <code>attractor/&lt;env&gt;/builds/&lt;id&gt;/</code> and publishes one event per build ID.</li>
+  <li><strong>Prototype lifecycle manager</strong>: its archival purge pipeline publishes the same event for prototypes past their soft-delete grace period, after archiving them.</li>
+</ul>
+<p>Rule <code>aimw-dev-agentic-teardown-trigger</code> invokes Lambda <code>aimw-dev-agentic-teardown</code> (Python 3.12, 60 s, 256 MB, outside the VPC). The Lambda mints an EKS token from a presigned STS call and sends DELETE requests for the Deployment, Service, HPA and Ingress in <code>agent</code>, through the cluster's public endpoint. A 404 counts as already deleted. Nothing reports the result back; it is only in <code>/aws/lambda/aimw-dev-agentic-teardown</code>.</p>
+<div class="callout">The Lambda deletes <strong>only the four Kubernetes objects</strong>. It has no ECR permissions, so it removes no images. <code>modules/agentic-deploy/TEARDOWN.md</code> says it deletes <code>&lt;id&gt;-latest</code>, but that is out of date. Images age out under the repo's keep-last-10 policy. The backend deletes the S3 files.</div>
+
+<h3>Where to change what</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>To change</th><th>Edit</th><th>How it goes live</th></tr></thead>
+<tbody>
+<tr><td>Build steps, env maps, kubectl install</td><td>Buildspec in <code>modules/agentic-deploy/main.tf</code></td><td><code>terraform plan</code> / <code>apply</code> (a targeted <code>-target=module.agentic_deploy</code> is fine)</td></tr>
+<tr><td>The Kubernetes objects of every prototype</td><td><code>tf_files_maestro/app-manifest.yaml</code> in the Terraform repo</td><td><code>aws s3 cp tf_files_maestro/app-manifest.yaml s3://aimw-dev-s3-artifacts-210039345491/k8s/app-manifest.yaml</code>. A git change alone does nothing. Applies only to builds that run afterwards.</td></tr>
+<tr><td>Hostnames, webhook URLs, a new environment</td><td><code>deploy_domains</code>, <code>deploy_webhook_urls</code> in <code>terraform.tfvars</code></td><td><code>terraform apply</code></td></tr>
+<tr><td>Webhook secret</td><td>Secrets Manager <code>/aimw/dev/deploy-webhook-secret</code> (backend team)</td><td><code>terraform apply</code> to refresh the EventBridge connection. One connection signs calls to all three backends, so all three must accept the same value.</td></tr>
+<tr><td>Teardown logic</td><td><code>modules/agentic-deploy/teardown_lambda/index.py</code></td><td><code>terraform apply</code> (the zip is rebuilt from the folder)</td></tr>
+<tr><td>What gets generated and uploaded</td><td>ai-block repo, <code>attractor-service/</code> (<code>showcase_generator.py</code>, <code>orchestrator.py</code>)</td><td>The normal ai-block pipeline (<a href="#aiblock">§7</a>), environment by environment</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="routing">
+<h2>9. Routing and call graph</h2>
+<pre><code>Browser ──HTTPS──▶ WAF ──▶ ALB "aimw-common-alb" (host = env domain)
+   │   order 10   /             ─▶ 301 → /ai-maestro/              (frontend Ingress)
+   │   order 10   /ai-maestro   ─▶ frontend-svc:8080   (nginx; serves SPA, proxies API)
+   │   order 10   /AIMBackend   ─▶ backend-svc:8080    (sticky 24 h)
+   │   order 1000 everything else ─▶ ingress-nginx ─▶ prototypes /&lt;id&gt;, Keycloak /keycloak, docling
+   │
+backend ──gRPC──▶ ai-maestro-workbench-grpc-svc:50051   (attractor service)
+backend ──HTTP──▶ intake-discovery-agent-svc:8002 · prototype-design-agent-svc:8003
+in-cluster ─────▶ intelligent-spine-svc:8004
+backend ──Valkey queue──▶ lifecycle manager :50052 (archival purge)
+backend ──S3 attractor/&lt;env&gt;/builds/&lt;id&gt;/──▶ EventBridge ─▶ CodeBuild ─▶ prototype pods (agent ns)
+CodeBuild ──webhook POST /AIMBackend/webhooks/deploy-build──▶ backend</code></pre>
+<p class="small">All three hostnames share one ALB. The env-specific Ingresses (order 10) are evaluated before the ingress-nginx catch-all (order 1000). Infrastructure details (WAF rules, the ALB, ingress-nginx, the prototype pipeline) are in the infra KT.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="config">
+<h2>10. Configuration and secrets</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Where</th><th>What</th><th>Used by</th></tr></thead>
+<tbody>
+<tr><td>GitHub <strong>repo secrets</strong></td><td><code>AWS_ACCESS_KEY_ID</code>, <code>AWS_SECRET_ACCESS_KEY</code> (an IAM user's static keys), <code>TEAMS_WEBHOOK_URL</code>. Backend test suites also use <code>AIM_USERNAME</code>, <code>AIM_PASSWORD</code>, <code>BASE_URL</code>, <code>SMTP_PASSWORD</code>.</td><td>Every build and promote workflow</td></tr>
+<tr><td>GitHub <strong>repo variables</strong></td><td><code>DEV_ECR_REPOSITORY</code>, <code>STAGE_ECR_REPOSITORY</code> (+ lifecycle-manager equivalents). Repo-level so the un-gated <code>validate</code> job can read them.</td><td>Promotion source lookup</td></tr>
+<tr><td>GitHub <strong>environment variables</strong> (dev / stage / prod)</td><td><code>ENV</code>, <code>NAMESPACE</code>, <code>ECR_REPOSITORY</code>, <code>INGRESS_HOST</code>, <code>WORKBENCH_ROOT_PATH</code>, <code>WORKBENCH_ASANA_ENABLED</code>, <code>TRACE_SAMPLE_PCT</code>, <code>EKS_CLUSTER_NAME</code>. Frontend adds <code>CONTEXT_PATH</code> and the <code>VITE_*</code> set.</td><td><code>envsubst</code> into the manifests</td></tr>
+<tr><td><strong>AWS Secrets Manager</strong> <code>/aimw/&lt;env&gt;/*</code></td><td>DB credentials, agent auth token, Asana OAuth, webhook secret, etc. Owned by the backend team.</td><td>Backend, CronJobs and the Alembic Job, read at runtime through IRSA (<code>aimw-backend-sa</code> → <code>aimw-dev-app-secrets</code>)</td></tr>
+<tr><td>Kubernetes <strong>Secret</strong> <code>aimw-backend-secrets</code> and <strong>ConfigMap</strong> <code>aimw-backend-config</code> (per namespace)</td><td><code>database-url</code>, <code>cache-url</code>, <code>s3-bucket</code>, …</td><td>The ai-block agents. Created by hand; no repo or pipeline creates them.</td></tr>
+<tr><td>Manifest literals</td><td>Agent URLs, gRPC host and port, cookie lifetimes, Asana project and field IDs</td><td>Backend and CronJobs</td></tr>
+</tbody></table></div>
+<div class="callout"><strong>The IRSA chain.</strong> <code>aimw-backend-sa</code> in each namespace carries the annotation <code>eks.amazonaws.com/role-arn</code> pointing at <code>aimw-dev-app-secrets</code>. That role is Terraform-managed (<code>modules/app-irsa</code>) and trusts <code>*:aimw-backend-sa</code> on the dev cluster's OIDC provider. The role grants Secrets Manager read, S3 on the artifacts bucket, Bedrock invoke, EventBridge PutEvents, Logs Insights, and X-Ray/OTel log writes. Dev, stage and prod all run under this one role.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="cron">
+<h2>11. Scheduled jobs (backend CronJobs)</h2>
+<p class="small muted">From <code>backend/be-cronjobs.yml</code>. All run the backend image as <code>uv run python -m workbench.jobs.run_job &lt;job&gt;</code>, with <code>concurrencyPolicy: Forbid</code>, times in UTC. Each job is idempotent, so a rare double fire is harmless.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>CronJob</th><th>Schedule</th><th>What it does</th></tr></thead>
+<tbody>
+<tr><td><code>budget-promotion</code></td><td><code>5 0 1 * *</code></td><td>On the 1st, activates each workspace's Scheduled budget</td></tr>
+<tr><td><code>workspace-lifecycle</code></td><td><code>5 0 * * *</code></td><td>Last-month flag → grace period → archive</td></tr>
+<tr><td><code>bill-generation</code></td><td><code>10 0 1 * *</code></td><td>Aggregates the prior month into per-workspace bills</td></tr>
+<tr><td><code>prototype-lifecycle</code></td><td><code>20 0 * * *</code></td><td>Soft-deletes expired prototypes; queues grace-expired ones for the lifecycle manager (needs the cache URL)</td></tr>
+<tr><td><code>spend-reservation-reaper</code></td><td><code>15 1 * * *</code></td><td>Releases stranded build spend holds</td></tr>
+<tr><td><code>stage-spend-reconciler</code></td><td><code>15 2 * * *</code></td><td>Charges LLM spend from intake, discovery, spine and design</td></tr>
+<tr><td><code>live-spend-charger</code></td><td><code>*/15 * * * *</code></td><td>Charges deployed prototypes' Bedrock spend from invocation logs. Needs <code>logs:StartQuery</code>/<code>GetQueryResults</code> on <code>*</code>: do not narrow it.</td></tr>
+<tr><td><code>feedback-analysis</code></td><td><code>0 */6 * * *</code></td><td>Triggers AI theme classification on the intake agent</td></tr>
+<tr><td><code>issue-sync-retry</code></td><td><code>*/15 * * * *</code></td><td>Retries failed Asana issue pushes (no-op when Asana is disabled)</td></tr>
+</tbody></table></div>
+<p class="small">CronJob pods don't inherit the web Deployment's env. Any variable a job needs (agent URL, Asana IDs) is repeated in its own spec. Missing it gives a silent no-op that still exits 0.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="infra">
+<h2>12. What the deployment depends on in AWS</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Dependency</th><th>Managed by</th><th>Note</th></tr></thead>
+<tbody>
+<tr><td>EKS cluster <code>aimw-prod-eks-cluster</code>, namespaces, ALB, Traefik, LB Controller</td><td>Terraform (cluster) + manual (in-cluster)</td><td>Infra KT §5</td></tr>
+<tr><td>ECR: every app repo in all three envs: backend, frontend, gRPC, lifecycle and agent repos</td><td>Terraform <code>modules/ecr</code></td><td>Keep-last-10 policy, except the 3 <code>dev-*</code> agent repos (no policy). <code>aimw-dev-ecr-backend</code> and <code>aimw-dev-ecr-frontend</code> were imported on 2026-10-27 and given the same policy (<a href="#findings">A4</a>).</td></tr>
+<tr><td>IRSA role <code>aimw-dev-app-secrets</code></td><td>Terraform <code>modules/app-irsa</code></td><td>Annotated onto <code>aimw-backend-sa</code> by hand</td></tr>
+<tr><td>RDS, Valkey, S3 artifacts, Bedrock endpoints</td><td>Terraform</td><td>Shared by all three namespaces</td></tr>
+<tr><td>ACM certificate <code>f3ea2742…</code></td><td>Terraform <code>modules/acm</code></td><td>The ARN is hardcoded in the backend and frontend Ingress annotations</td></tr>
+<tr><td>CI IAM user (the GitHub access keys)</td><td>Not in Terraform</td><td>Needs ECR push/pull and EKS access to the dev cluster</td></tr>
+<tr><td>Secrets Manager <code>/aimw/&lt;env&gt;/*</code>; K8s Secret <code>aimw-backend-secrets</code></td><td>Backend team, by hand</td><td>Infra KT §12</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="runbooks">
+<h2>13. Runbooks</h2>
+<h3>Ship a change to dev</h3>
+<p>Merge a PR into <code>main</code> that touches the service's folder. The workflow does the rest; watch the Teams channel or the Actions run. To redeploy without a code change, run the dev workflow manually (<em>Run workflow</em>). Run it on <code>main</code>: a manual run from a feature branch also deploys to dev.</p>
+
+<h3>Find the SHA to promote</h3>
+<p>Run <strong>"Recent deployments"</strong> (<code>recent-deployments.yml</code>; in ai-block, <code>list-recent-deployments.yml</code>). It lists recent SHAs per environment. Alternatively, open the successful dev run: its summary table shows the image and SHA. The SHA must exist in the source environment's ECR repo. <strong>Every repo keeps only its last 10 images</strong>, so you can promote only one of the 10 most recent dev builds (or the last 10 promoted to stage). Older SHAs are expired and must be rebuilt: re-run the dev workflow at that commit.</p>
+
+<h3>Promote to stage, then prod</h3>
+<ol>
+  <li>Actions → <em>Promote to Stage</em> → enter the SHA (ai-block: also pick the service; lifecycle manager: <em>target_env = stage</em>).</li>
+  <li>An approver from the table in §4 approves the <code>stage</code> deployment.</li>
+  <li>Backend only: watch the Alembic step. If it fails, the deploy stops and the logs are printed in the run.</li>
+  <li>Test on stage, then run <em>Promote to Prod</em> with the same SHA and <code>source_env = stage</code>. For a hotfix you can promote straight from <code>dev</code>.</li>
+  <li><strong>Release order across repos:</strong> backend first when the API or schema changes, then ai-block and frontend. Migrations run with the backend promotion and must stay compatible with the code that is still running.</li>
+</ol>
+
+<h3>Roll back</h3>
+<ul>
+  <li><strong>Stage / prod:</strong> run the Promote workflow again with the <em>previous good SHA</em>.</li>
+  <li><strong>Dev:</strong> re-run the dev workflow at the older commit, or <code>kubectl rollout undo deployment/&lt;name&gt; -n development</code>.</li>
+  <li>Rolling back code <strong>does not roll back a migration</strong>. Use <code>alembic downgrade</code> deliberately and agree it with the team.</li>
+</ul>
+
+<h3>Run a database migration in dev (manual)</h3>
+<pre><code>cd backend
+export ENV=dev NAMESPACE=development IMAGE_URI=210039345491.dkr.ecr.us-east-1.amazonaws.com/aimw-dev-ecr-backend:&lt;SHA&gt;
+kubectl delete job ai-maestro-workbench-dev-backend-alembic-migrate -n development --ignore-not-found
+envsubst &lt; alembic-migration.yaml | kubectl apply -n development -f -
+kubectl wait --for=condition=complete job/ai-maestro-workbench-dev-backend-alembic-migrate -n development --timeout=180s
+kubectl logs job/ai-maestro-workbench-dev-backend-alembic-migrate -n development</code></pre>
+
+<h3>See what is running</h3>
+<pre><code>kubectl get deploy -n production -o custom-columns=NAME:.metadata.name,IMAGE:.spec.template.spec.containers[*].image,READY:.status.readyReplicas
+kubectl get cronjobs -n production -l app=ai-maestro-workbench-prod-cron
+kubectl rollout history deployment/ai-maestro-workbench-prod-backend-deploy -n production</code></pre>
+
+<h3>Emergency deploy without Actions</h3>
+<p>From the utility jumpbox: export the same variables the workflow would (<code>ENV</code>, <code>NAMESPACE</code>, <code>IMAGE_URI</code>, <code>INGRESS_HOST</code>, …), then run <code>envsubst &lt; manifest | kubectl apply -f -</code>. For the frontend, always use <code>.github/scripts/apply-deployment.sh</code> so the paths are normalised. Record what you did: Actions history will not show it.</p>
+
+<h3>Prototypes: inspect a build</h3>
+<pre><code># the CodeBuild run (logs also in /aws/codebuild/aimw-dev-agentic-deploy)
+aws codebuild list-builds-for-project --project-name aimw-dev-agentic-deploy --max-items 10
+# the failure log and the resolved manifest CodeBuild applied
+aws s3 ls s3://aimw-dev-s3-artifacts-210039345491/attractor/&lt;env&gt;/builds/&lt;id&gt;/logs/
+aws s3 cp s3://aimw-dev-s3-artifacts-210039345491/attractor/&lt;env&gt;/builds/&lt;id&gt;/workspace/app-manifest.yaml -
+# what is running
+kubectl -n agent get deploy/prototype-&lt;id&gt;-deploy svc/prototype-&lt;id&gt;-svc hpa/prototype-&lt;id&gt;-autoscale ingress/prototype-&lt;id&gt;-ingress
+kubectl -n agent get pods -l app=prototype-&lt;id&gt;   # only the pods carry this label
+kubectl -n agent logs deploy/prototype-&lt;id&gt;-deploy --tail=100</code></pre>
+
+<h3>Prototypes: redeploy without regenerating</h3>
+<p>Start CodeBuild with the key of the Dockerfile that is already in S3. This rebuilds the image from the same workspace and re-applies the manifest, so it also picks up a newly published template.</p>
+<pre><code>aws codebuild start-build --project-name aimw-dev-agentic-deploy \
+  --environment-variables-override name=S3_OBJECT_KEY,value=attractor/&lt;env&gt;/builds/&lt;id&gt;/workspace/Dockerfile,type=PLAINTEXT</code></pre>
+<p class="small">The run sends a <code>PrototypeDeployResult</code> like any other, so that environment's backend processes the build again (re-zipping the workspace and settling spend). Tell the backend team before you do this on prod.</p>
+
+<h3>Prototypes: tear one down by hand</h3>
+<pre><code>aws events put-events --entries '[{"Source":"aimw.agentic","DetailType":"PrototypeTeardown","Detail":"{\"prototype_id\":\"&lt;build id&gt;\"}"}]'
+aws logs tail /aws/lambda/aimw-dev-agentic-teardown --since 5m</code></pre>
+<p class="small">This removes only the Kubernetes objects. The build stays in the Workbench database and S3. To remove it completely, delete it through the Workbench (the backend then sends this same event).</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="trouble">
+<h2>14. Troubleshooting</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Symptom</th><th>Likely cause</th><th>Check / fix</th></tr></thead>
+<tbody>
+<tr><td>Validate job: <code>ImageNotFoundException</code></td><td>Wrong SHA, the dev build failed, a short SHA was used, or the image aged out under the keep-last-10 policy</td><td>Use the full 40-character SHA from "Recent deployments". If it expired, rebuild it in dev first.</td></tr>
+<tr><td>Promotion waits forever</td><td>Pending environment approval</td><td>An approver from §4 opens the run and approves</td></tr>
+<tr><td>Backend pod CrashLoopBackOff right after deploy</td><td>A blank env var (envsubst turns unset into ""). Pydantic rejects "" for booleans.</td><td>Check the environment's Actions variables. The workflows default <code>WORKBENCH_ASANA_ENABLED</code> and <code>TRACE_SAMPLE_PCT</code> for this reason.</td></tr>
+<tr><td>Alembic step fails</td><td>Migration error, or the DB is unreachable</td><td>Logs are dumped in the run. Nothing is deployed when this fails.</td></tr>
+<tr><td>Dev 500s after a schema change</td><td>Dev never runs migrations automatically</td><td>Run the manual migration (§13)</td></tr>
+<tr><td>Frontend assets 404 / blank page</td><td><code>CONTEXT_PATH</code> mismatch, or the manifest was applied without the normalising script</td><td>Re-deploy through the workflow or <code>apply-deployment.sh</code></td></tr>
+<tr><td>Login redirects to the wrong host</td><td>Wrong <code>VITE_AUTHORITY</code> / redirect URI in the environment variables</td><td>Fix the GitHub environment variable, then re-run the deploy or promotion</td></tr>
+<tr><td>Agent pod <code>CreateContainerConfigError</code></td><td><code>aimw-backend-secrets</code> / <code>aimw-backend-config</code> missing a key in that namespace</td><td><code>kubectl describe pod</code>; create or patch the Secret by hand</td></tr>
+<tr><td>Cron job "succeeds" but does nothing</td><td>Env var not repeated in the CronJob spec</td><td>Compare its env with the web Deployment's</td></tr>
+<tr><td>AWS calls from a pod: AccessDenied</td><td>SA missing the IRSA annotation, or a policy was detached (see <a href="AIMW-INFRA-KT.html#irsa">IRSA from scratch</a>)</td><td><code>kubectl get sa aimw-backend-sa -n &lt;ns&gt; -o yaml</code></td></tr>
+<tr><td><code>rollout status</code> times out</td><td>Readiness failing, image pull failing, or no capacity (Pending)</td><td><code>kubectl describe pod</code>; check node CPU <em>requests</em>, not usage</td></tr>
+</tbody></table></div>
+
+<h3>Agentic deployment (prototypes)</h3>
+<div class="table-wrap"><table>
+<thead><tr><th>Symptom</th><th>Likely cause</th><th>Check / fix</th></tr></thead>
+<tbody>
+<tr><td>Workspace is in S3 but no CodeBuild run started</td><td>No <code>Dockerfile</code> in the upload, the key does not match <code>attractor/*/Dockerfile</code>, or the bucket's EventBridge notifications were switched off</td><td>Rule <code>aimw-dev-agentic-deploy-s3-trigger</code> metrics (<code>TriggeredRules</code>, <code>FailedInvocations</code>). Start the build by hand (§13).</td></tr>
+<tr><td>Build fails in <code>pre_build</code> right away</td><td>The key's environment has no entry in <code>deploy_domains</code>, so the hostname lookup exits 1</td><td>Add the environment to <code>deploy_domains</code> and <code>deploy_webhook_urls</code>, then <code>terraform apply</code></td></tr>
+<tr><td>Build fails at <code>kubectl rollout status</code></td><td>The app does not answer <code>/&lt;id&gt;/health</code>, listens on a port other than <code>EXPOSE</code>, or crashes on start</td><td>Read <code>logs/build-&lt;ts&gt;.log</code> in the build's S3 folder: it has the pod events and container logs</td></tr>
+<tr><td>Prototype URL returns 404</td><td>The app is not mounted under <code>/&lt;id&gt;</code>, or the Ingress is missing (torn down)</td><td><code>kubectl -n agent get ingress prototype-&lt;id&gt;-ingress</code>; <code>curl</code> the Service from inside the cluster</td></tr>
+<tr><td>Uploads in a prototype fail with 413</td><td>Request larger than 10 MB</td><td>Expected limit (<code>proxy-body-size: 10m</code> in the template)</td></tr>
+<tr><td>An old prototype shows <code>ImagePullBackOff</code></td><td>Its image aged out of the keep-last-10 repo and the node was replaced</td><td>Accepted behaviour (infra KT finding F1). Redeploy it (§13) to rebuild the image.</td></tr>
+<tr><td>Build finished, but the UI still shows it in progress</td><td>The webhook did not get through: the EventBridge connection is deauthorized after a secret rotation, or the backend returned 401</td><td>Check API destination <code>aimw-dev-agentic-deploy-deploy-result-&lt;env&gt;</code> and the connection state; <code>terraform apply</code> after a rotation. Search backend logs for <code>deploy_webhook_unauthorized</code>.</td></tr>
+<tr><td>Deleted prototype still running</td><td>The teardown Lambda failed or never received the event</td><td><code>/aws/lambda/aimw-dev-agentic-teardown</code>; send the event by hand (§13)</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="findings">
+<h2>15. Review findings</h2>
+<p>These came from reading the workflows, manifests and GitHub settings. The ECR counts were checked live; nothing in the cluster was inspected. Status as of 2026-10-27: A1 accepted for now, A2 OIDC planned, A4 fixed. B1–B5 were added on 2026-11-02 from reading <code>modules/agentic-deploy</code> and the Attractor and backend code; none of them was checked against live AWS.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>#</th><th>Sev</th><th>Finding</th><th>Suggested action</th></tr></thead>
+<tbody>
+<tr><td>A1</td><td><span class="sev high">High</span></td><td><strong>No pipeline can deploy to the new prod cluster.</strong> Every backend, frontend and ai-block workflow hardcodes <code>EKS_CLUSTER_NAME: aimw-dev-eks-cluster</code> in its top-level <code>env:</code>, so the <code>EKS_CLUSTER_NAME</code> variable on the prod environment is ignored. Only the lifecycle-manager promotion reads it, and it is set to the dev cluster.</td><td><strong>Status: resolved by the cutover.</strong> Every workflow now hardcodes <code>EKS_CLUSTER_NAME: aimw-prod-eks-cluster</code>, so dev, stage and prod all deploy there. <code>aimw-dev-eks-cluster</code> holds only <code>kube-system</code> and a placeholder ALB ingress.</td></tr>
+<tr><td>A2</td><td><span class="sev high">High</span></td><td><strong>CI uses long-lived IAM access keys.</strong> One pair of keys in each repo's secrets can push images and deploy to every environment, including prod.</td><td><strong>Status: OIDC planned.</strong> Move to GitHub OIDC (<code>role-to-assume</code>), with a separate role per environment and the prod role trusted only for the <code>prod</code> environment. The org already has <code>oidc-hyperscaler-poc</code> to start from.</td></tr>
+<tr><td>A3</td><td><span class="sev high">High</span></td><td><strong>Any branch can reach prod, and the approval gate can be bypassed.</strong> <code>main</code> requires a PR (repo rulesets), but deploys don't depend on <code>main</code>.
+<br>(a) <strong>Unreviewed code with approval:</strong> anyone with write access can run the dev workflow manually from a feature branch. That pushes a <code>&lt;SHA&gt;</code> image to dev ECR, and "Promote to Prod" with <code>source_env=dev</code> accepts it, because <code>validate</code> only checks that the tag exists in ECR. The approver sees a SHA, not a branch.
+<br>(b) <strong>No approval at all:</strong> a manual run uses the workflow file <em>from the chosen branch</em>, and <code>AWS_ACCESS_KEY_ID</code>/<code>SECRET</code> are <em>repo-level</em> secrets, available to every workflow run. A branch that edits <code>promote-prod.yml</code> to drop <code>environment: prod</code> can deploy to the <code>production</code> namespace with no reviewer.</td><td>Add deployment branch policies (<code>stage</code>/<code>prod</code>: <code>main</code> only). Move the AWS credentials into environment secrets (or OIDC roles trusted per environment), so only jobs gated by an environment can get them. Have <code>validate</code> check that the SHA is reachable from <code>main</code>. Add a second ai-block prod approver.</td></tr>
+<tr><td>A4</td><td><span class="sev low">Fixed</span></td><td><strong>Dev backend and frontend ECR repos are unmanaged.</strong> <code>aimw-dev-ecr-backend</code> and <code>aimw-dev-ecr-frontend</code> are outside Terraform, with no lifecycle policy (about 314 and 221 images). They are not in Terraform state, and they lack the <code>Tag_PID</code> tag that the provider's <code>default_tags</code> stamp on everything Terraform manages. That points to creation outside Terraform, alongside the stage repos (all four within one minute on 2026-05-07). The Terraform design of the time used <code>aimw-dev-ecr-app</code> and <code>aimw-dev-ecr-eval</code>, from the original ECS plan. The stage and prod repos were later brought into Terraform; the dev pair was missed. Without <code>Tag_PID</code>, their storage cost is also missing from the PID-filtered budget and cost report. Meanwhile the Terraform-managed <code>aimw-dev-ecr-app</code> (last push 2026-06-17) and <code>aimw-dev-ecr-eval</code> (empty) look unused.</td><td><strong>Status: fixed 2026-10-27.</strong> Both repos were imported into <code>modules/ecr</code> (<code>dev_backend</code>, <code>dev_frontend</code>, via <code>import</code> blocks in <code>main.tf</code>), now carry the standard cost tags, and have the same keep-last-10 lifecycle policy as the other repos. Still open: retire <code>aimw-dev-ecr-app</code> and <code>aimw-dev-ecr-eval</code> once confirmed unused.</td></tr>
+<tr><td>A5</td><td><span class="sev med">Med</span></td><td><strong>Dev never migrates automatically.</strong> Dev schema drifts from the code until someone runs the Job by hand, so migration problems surface for the first time on stage.</td><td>Run the same Alembic Job in the dev workflow before deploying.</td></tr>
+<tr><td>A6</td><td><span class="sev med">Med</span></td><td><strong>One identity for every service and environment.</strong> Every service, CronJob and environment uses <code>aimw-backend-sa</code> → <code>aimw-dev-app-secrets</code>, which can read every secret. Prod can read dev's secrets and the reverse. This compounds infra finding F2, where prototype pods also use this service account.</td><td>Give each environment its own role scoped to <code>/aimw/&lt;env&gt;/*</code>, and use separate service accounts for agents and prototypes.</td></tr>
+<tr><td>A7</td><td><span class="sev low">Low</span></td><td><strong>Asana is on outside prod.</strong> <code>WORKBENCH_ASANA_ENABLED=true</code> in the dev and stage environments, although the manifest comment says it stays false outside prod because all environments share one Asana project.</td><td>Confirm it's intended, or set it to false in dev and stage.</td></tr>
+<tr><td>A8</td><td><span class="sev low">Low</span></td><td><strong>Agents read DB and cache URLs from a hand-made Kubernetes Secret.</strong> That Secret is not synced from Secrets Manager, so a rotated DB password does not reach the agents.</td><td>Sync it with External Secrets / Secrets Store CSI, or read Secrets Manager directly as the backend does.</td></tr>
+<tr><td>A9</td><td><span class="sev low">Low</span></td><td><strong>Single-replica services with no PodDisruptionBudgets.</strong> The backend HPA is 1/1, so a node replacement or eviction briefly takes the service down in every environment, prod included.</td><td><code>replicas: 2</code> with a PDB in prod (also infra plan risk R6).</td></tr>
+<tr><td>A10</td><td><span class="sev low">Low</span></td><td><strong>Removed CronJobs linger in stage and prod.</strong> Stage and prod only apply CronJobs; unlike dev, they don't prune. The health-check step can never fail a run.</td><td>Prune by label in stage and prod, as dev does, and make the health check fail the job.</td></tr>
+<tr><td>B1</td><td><span class="sev med">Med</span></td><td><strong>The Dockerfile is not uploaded last, so a build can start on a partial workspace.</strong> The pipeline starts as soon as the <code>Dockerfile</code> lands; the module README says to upload it last. Attractor's <code>upload_tree</code> uploads files one at a time in <code>os.walk</code> order, and root files (where the Dockerfile sits) come before every subfolder. If the remaining uploads take longer than CodeBuild takes to provision, <code>aws s3 sync</code> copies an incomplete tree. The image then fails to build, or builds without some files.</td><td>In <code>attractor-service/src/attractor/adapters/storage/__init__.py</code>, move any <code>Dockerfile</code> to the end of <code>files_to_upload</code> before uploading.</td></tr>
+<tr><td>B2</td><td><span class="sev low">Low</span></td><td><strong>Any Dockerfile under <code>attractor/</code> starts a build.</strong> An EventBridge wildcard <code>*</code> also matches <code>/</code>, so <code>attractor/*/Dockerfile</code> matches a Dockerfile at any depth. A workspace with a nested one (for example <code>workspace/web/Dockerfile</code>) starts a second build of the same prototype, and each build uses whichever Dockerfile <code>find</code> lists first.</td><td>Tighten the wildcard in the <code>s3_trigger</code> rule in <code>modules/agentic-deploy/main.tf</code> to <code>attractor/*/builds/*/workspace/Dockerfile</code>.</td></tr>
+<tr><td>B3</td><td><span class="sev med">Med</span></td><td><strong>Prototypes from every environment share one namespace.</strong> Prod users' prototypes run in <code>agent</code> on <code>aimw-prod-eks-cluster</code>, next to dev and stage ones, under <code>aimw-backend-sa</code> (see A6 and infra finding F2). The buildspec's per-env <code>CLUSTER_MAP</code> sends all three environments to that cluster.</td><td>Give prototypes their own service account without IRSA; consider a namespace per environment.</td></tr>
+<tr><td>B4</td><td><span class="sev low">Low</span></td><td><strong>Teardown failures are silent.</strong> The Lambda returns a status but nothing reads it: there is no dead-letter queue, no alarm and no result event. A failed teardown leaves the pod running and using node capacity, and the Workbench shows the build as deleted.</td><td>Add an <code>Errors</code> alarm and an on-failure destination, or publish a <code>PrototypeTeardownResult</code> event.</td></tr>
+<tr><td>B5</td><td><span class="sev low">Low</span></td><td><strong>The module docs disagree with the code.</strong> <code>modules/agentic-deploy/TEARDOWN.md</code> says the Lambda deletes <code>&lt;id&gt;-latest</code> from ECR and lists ECR permissions; neither is in the code. <code>README.md</code> lists the <code>s3_prefix</code> default as <code>attractor/builds/</code> (it is <code>attractor/</code>) and still shows the outdated buildspec.</td><td>Correct both files to match <code>main.tf</code> and <code>teardown.tf</code>.</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="refs">
+<h2>16. Related docs</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Doc</th><th>Read it for</th></tr></thead>
+<tbody>
+<tr><td><code>DOCS/AIMW-INFRA-KT.html</code> (this repo)</td><td>The AWS platform these deploys land on, the resource map, and the prototype CodeBuild pipeline</td></tr>
+<tr><td><code>tf_files_maestro/modules/agentic-deploy/</code> (this repo): <code>main.tf</code>, <code>teardown.tf</code>, <code>README.md</code>, <code>TEARDOWN.md</code>; <code>DOCS/DEPLOY-PIPELINE.md</code></td><td>The agentic pipeline's source of truth (the buildspec is inline in <code>main.tf</code>) and its older docs (see B5)</td></tr>
+<tr><td><code>tf_files_maestro/app-manifest.yaml</code> (this repo)</td><td>The prototype manifest template; the live copy is in S3 at <code>k8s/app-manifest.yaml</code></td></tr>
+<tr><td><code>DOCS/AIMW-KEYCLOAK-KT.html</code> (this repo)</td><td>Keycloak (sign-in for every environment): deployment, <code>bff-realm</code> clients, Okta federation, event webhooks</td></tr>
+<tr><td>backend repo · <code>backend/be-deployment.md</code></td><td>Backend DevOps handover: Dockerfile stages, manifests, per-env behaviour, runbooks</td></tr>
+<tr><td>frontend repo · <code>DEPLOYMENT.md</code>, <code>PLAYBOOK.md</code></td><td>Runtime config, nginx, context paths, "build once, promote everywhere"</td></tr>
+<tr><td>ai-block repo · <code>AI-DEPLOYMENT.md</code></td><td>Service call graph, ECR map, kubectl cheat sheet, local development</td></tr>
+</tbody></table></div>
+<p class="small muted">Maintainers: these facts live in the app repos' <code>.github/workflows/</code> and manifests, and in each repo's GitHub environment settings. Re-check them when you change a workflow or an approver list.</p>
+</section>
+
+</main>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  try { var saved = localStorage.getItem('aimw-kt-theme'); if (saved) root.setAttribute('data-theme', saved); } catch (e) {}
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') === 'dark' ||
+      (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = dark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('aimw-kt-theme', next); } catch (e) {}
+  });
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id); });
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('main section').forEach(function (s) { obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>

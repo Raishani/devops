@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Maestro Prod Ingress KT</title>
+<meta name="description" content="Knowledge transfer for the prod EKS load balancer: ALB, WAF, AWS Load Balancer Controller and Traefik. Architecture, live resources, step-by-step setup, verification, gotchas and troubleshooting.">
+<style>
+:root {
+  --bg: #f6f6f3;
+  --surface: #ffffff;
+  --surface-2: #f0f1ee;
+  --text: #1c1f24;
+  --muted: #5b616b;
+  --border: #d9dcdf;
+  --accent: #1d4ed8;
+  --code-bg: #eef0f2;
+  --ok: #15803d;
+  --ok-bg: #e7f5ec;
+  --sev-high: #b91c1c;
+  --sev-med: #b45309;
+  --sev-low: #4b5563;
+  --sev-high-bg: #fdecec;
+  --sev-med-bg: #fdf3e3;
+  --sev-low-bg: #eef0f2;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #111316;
+    --surface: #1a1d22;
+    --surface-2: #22262c;
+    --text: #e6e8eb;
+    --muted: #9ba2ac;
+    --border: #2f343b;
+    --accent: #7aa2ff;
+    --code-bg: #262a31;
+    --ok: #4ade80;
+    --ok-bg: #16301f;
+    --sev-high: #f87171;
+    --sev-med: #fbbf24;
+    --sev-low: #9ca3af;
+    --sev-high-bg: #3a1d1d;
+    --sev-med-bg: #3a2e17;
+    --sev-low-bg: #262a31;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #111316;
+  --surface: #1a1d22;
+  --surface-2: #22262c;
+  --text: #e6e8eb;
+  --muted: #9ba2ac;
+  --border: #2f343b;
+  --accent: #7aa2ff;
+  --code-bg: #262a31;
+  --ok: #4ade80;
+  --ok-bg: #16301f;
+  --sev-high: #f87171;
+  --sev-med: #fbbf24;
+  --sev-low: #9ca3af;
+  --sev-high-bg: #3a1d1d;
+  --sev-med-bg: #3a2e17;
+  --sev-low-bg: #262a31;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font: 15px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+code, pre, .mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", Menlo, monospace; font-size: 0.86em; }
+code { background: var(--code-bg); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+pre { background: var(--code-bg); padding: 12px 14px; border-radius: 8px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; }
+a { color: var(--accent); }
+h1, h2, h3, h4 { line-height: 1.25; }
+h2 { font-size: 1.45rem; margin: 0 0 0.6rem; padding-top: 0.5rem; }
+h3 { font-size: 1.08rem; margin: 1.6rem 0 0.5rem; }
+p { margin: 0.5rem 0 0.8rem; }
+ul, ol { padding-left: 1.3rem; }
+li { margin: 0.2rem 0; }
+
+.layout { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 0 24px; }
+header.top { max-width: 1320px; margin: 0 auto; padding: 36px 24px 12px; }
+header.top h1 { font-size: 1.9rem; margin: 0 0 6px; }
+header.top .lede { color: var(--muted); max-width: 820px; margin: 0; }
+.meta-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+.chip { display: inline-block; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 2px 10px; font-size: 0.8rem; color: var(--muted); }
+
+nav.toc { position: sticky; top: 16px; align-self: start; max-height: calc(100vh - 32px); overflow-y: auto; padding: 8px 0 24px; font-size: 0.88rem; }
+nav.toc ol { list-style: none; padding: 0; margin: 0; }
+nav.toc li { margin: 0; }
+nav.toc a { display: block; padding: 4px 10px; border-left: 2px solid var(--border); color: var(--muted); text-decoration: none; }
+nav.toc a:hover, nav.toc a.active { color: var(--text); border-left-color: var(--accent); }
+.theme-btn { margin: 0 0 12px 10px; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; font: inherit; font-size: 0.8rem; cursor: pointer; }
+
+main section { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 22px 26px; margin-bottom: 22px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.86rem; }
+
+.table-wrap { overflow-x: auto; margin: 0.6rem 0 1rem; border: 1px solid var(--border); border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+th, td { text-align: left; vertical-align: top; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+th { background: var(--surface-2); font-weight: 600; white-space: nowrap; }
+tr:last-child td { border-bottom: none; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 0.8rem 0 1rem; }
+.card { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; background: var(--surface-2); }
+.card .k { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.card .v { font-weight: 600; margin-top: 2px; overflow-wrap: anywhere; }
+.card .d { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+
+.callout { border-left: 4px solid var(--accent); background: var(--surface-2); padding: 10px 14px; border-radius: 6px; margin: 0.8rem 0; }
+.callout.warn { border-left-color: var(--sev-med); }
+.callout.bad { border-left-color: var(--sev-high); }
+.callout.ok { border-left-color: var(--ok); }
+
+.sev { display: inline-block; font-size: 0.72rem; font-weight: 700; padding: 1px 8px; border-radius: 999px; white-space: nowrap; }
+.sev.high { color: var(--sev-high); background: var(--sev-high-bg); }
+.sev.med { color: var(--sev-med); background: var(--sev-med-bg); }
+.sev.low { color: var(--sev-low); background: var(--sev-low-bg); }
+.sev.ok { color: var(--ok); background: var(--ok-bg); }
+
+/* ---------- request-path diagram ---------- */
+.flow { display: flex; flex-wrap: wrap; align-items: stretch; gap: 0; margin: 1rem 0 0.4rem; }
+.flow .hop { flex: 1 1 150px; min-width: 140px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-2); padding: 10px 12px; }
+.flow .hop .t { font-weight: 650; font-size: 0.92rem; }
+.flow .hop .s { font-size: 0.8rem; color: var(--muted); margin-top: 2px; overflow-wrap: anywhere; }
+.flow .arrow { flex: 0 0 28px; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 1.1rem; }
+.flow .hop.tf { border-top: 3px solid var(--accent); }
+.flow .hop.helm { border-top: 3px solid var(--sev-med); }
+.legend { font-size: 0.8rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 14px; margin-bottom: 0.6rem; }
+.legend .sw { display: inline-block; width: 18px; height: 3px; border-radius: 2px; vertical-align: middle; margin-right: 6px; }
+
+/* ---------- steps ---------- */
+.step { border: 1px solid var(--border); border-radius: 10px; padding: 12px 16px 6px; margin: 0 0 14px; background: var(--surface); }
+.step > h3 { margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.step .n { display: inline-flex; align-items: center; justify-content: center; min-width: 26px; height: 26px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 0.82rem; font-weight: 700; }
+:root[data-theme="dark"] .step .n { color: #111316; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .step .n { color: #111316; } }
+.step .why { font-size: 0.86rem; color: var(--muted); margin: 0 0 6px; }
+.step .expect { font-size: 0.86rem; border-left: 3px solid var(--ok); padding: 4px 10px; margin: 6px 0 10px; background: var(--surface-2); border-radius: 4px; }
+
+@media (max-width: 900px) {
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 0 16px; gap: 0; }
+  header.top { padding: 24px 16px 8px; }
+  nav.toc { position: static; max-height: none; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); margin-bottom: 16px; padding: 10px 0; }
+  main section { padding: 18px 16px; }
+  .flow .arrow { flex-basis: 100%; height: 20px; transform: rotate(90deg); }
+}
+@media print {
+  nav.toc, .theme-btn { display: none; }
+  .layout { grid-template-columns: 1fr; }
+  main section { break-inside: avoid-page; border: none; }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>AI Maestro Workbench: prod ingress knowledge transfer</h1>
+  <p class="lede">How internet traffic reaches the separated production cluster <code>aimw-prod-eks-cluster</code>: a dedicated ALB with the WAF attached, the AWS Load Balancer Controller that builds it, and Traefik Proxy, which fans traffic out inside the cluster. Covers what was built, how to rebuild it step by step, how to verify it, and what breaks. Built and verified on 2026-11-05.</p>
+  <div class="meta-row">
+    <span class="chip">Account 210039345491</span>
+    <span class="chip">us-east-1</span>
+    <span class="chip">EKS 1.36</span>
+    <span class="chip">LB Controller v3.6.1 · chart 3.6.1</span>
+    <span class="chip">Traefik v3.7.17 · chart 42.3.0</span>
+    <span class="chip">HTTP only (no domain yet)</span>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <button class="theme-btn" id="themeBtn" type="button">Toggle theme</button>
+  <ol>
+    <li><a href="#glance">1. At a glance</a></li>
+    <li><a href="#path">2. Request path</a></li>
+    <li><a href="#why">3. Why it is built this way</a></li>
+    <li><a href="#inventory">4. Live resources</a></li>
+    <li><a href="#files">5. Files and ownership</a></li>
+    <li><a href="#prereq">6. Prerequisites</a></li>
+    <li><a href="#setup">7. Setup, step by step</a></li>
+    <li><a href="#verify">8. Verification checklist</a></li>
+    <li><a href="#gotchas">9. Settings you must not change</a></li>
+    <li><a href="#troubleshoot">10. Troubleshooting</a></li>
+    <li><a href="#day2">11. Day-2 operations</a></li>
+    <li><a href="#open">12. Open items</a></li>
+    <li><a href="#refs">13. Related docs</a></li>
+  </ol>
+</nav>
+
+<main>
+
+<!-- ================================================================ -->
+<section id="glance">
+<h2>1. At a glance</h2>
+<p>The prod cluster has its <strong>own</strong> load balancer. It does not share the dev cluster's ALB <code>k8s-aimwcommonalb-6d09274ae9</code>, and nothing in this setup touches that ALB or the dev cluster.</p>
+
+<div class="cards">
+  <div class="card"><div class="k">Public endpoint</div><div class="v">k8s-aimwprodalb-fd15e61172-367977920.us-east-1.elb.amazonaws.com</div><div class="d">HTTP :80 only. No custom domain yet.</div></div>
+  <div class="card"><div class="k">ALB</div><div class="v">k8s-aimwprodalb-fd15e61172</div><div class="d">Ingress group <code>aimw-prod-alb</code>, internet-facing, both public subnets</div></div>
+  <div class="card"><div class="k">WAF</div><div class="v">aimw-dev-waf</div><div class="d">The existing web ACL, attached by the controller through an annotation</div></div>
+  <div class="card"><div class="k">Fan-out</div><div class="v">Traefik Proxy (OSS)</div><div class="d">2 replicas on different nodes, ClusterIP, IngressClass <code>traefik</code></div></div>
+  <div class="card"><div class="k">Builder</div><div class="v">AWS Load Balancer Controller</div><div class="d">2 replicas in <code>kube-system</code>, IRSA role <code>aimw-prod-aws-lb-controller</code></div></div>
+  <div class="card"><div class="k">In Terraform</div><div class="v">Only the IAM role</div><div class="d">The ALB, target groups, SGs and Helm releases are built outside Terraform</div></div>
+</div>
+
+<div class="callout ok"><strong>Verified state (2026-11-05).</strong> ALB <code>active</code>. Both Traefik targets <code>healthy</code>. <code>aimw-dev-waf</code> associated. <code>curl http://&lt;alb-dns&gt;/</code> returns Traefik's <code>404 page not found</code>, which is the expected answer while no app routes exist. The dev ALB still has its 80 and 443 listeners.</div>
+
+<div class="callout warn"><strong>Not production-ready for real users yet.</strong> Traffic is plain HTTP and the ALB accepts connections from <code>0.0.0.0/0</code>. Add HTTPS as soon as a domain exists, and consider restricting source CIDRs until then. See <a href="#day2">§11</a>.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="path">
+<h2>2. How a request flows</h2>
+<div class="legend">
+  <span><span class="sw" style="background:var(--accent)"></span>Created by Terraform</span>
+  <span><span class="sw" style="background:var(--sev-med)"></span>Created by Helm, kubectl or the LB Controller</span>
+</div>
+<div class="flow" role="img" aria-label="Client to WAF to ALB to Traefik to app pods">
+  <div class="hop"><div class="t">Client</div><div class="s">http://&lt;alb-dns&gt;/…</div></div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="hop tf"><div class="t">WAF</div><div class="s">aimw-dev-waf: rate limit, SQLi, bad inputs, IP reputation, prototype-auth block</div></div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="hop helm"><div class="t">ALB :80</div><div class="s">One rule <code>/*</code> → one target group. Idle timeout 300 s.</div></div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="hop helm"><div class="t">Traefik pods :8000</div><div class="s">Pod IPs registered directly (target-type ip)</div></div>
+  <div class="arrow" aria-hidden="true">→</div>
+  <div class="hop"><div class="t">App and prototype pods</div><div class="s">Matched by <code>ingressClassName: traefik</code> Ingresses</div></div>
+</div>
+<p class="small muted">The WAF web ACL is created by Terraform (<code>modules/waf</code>). Its association with this ALB is made by the LB Controller.</p>
+<ol>
+  <li><strong>WAF</strong> evaluates every request before the ALB routes it. It is the same rule set the dev ALB uses.</li>
+  <li><strong>ALB</strong> has one listener (HTTP 80) and one rule that forwards everything to target group <code>k8s-traefik-traefik-3c649b11b5</code>. Its default action, which never fires while that rule exists, is a fixed 404.</li>
+  <li><strong>Traefik</strong> receives plain HTTP on port 8000, trusts <code>X-Forwarded-*</code> only from the ALB's subnets, and routes by host and path to Services inside the cluster.</li>
+  <li><strong>Health checks</strong> go to <code>/ping</code> on Traefik's internal port 8080. A healthy target means Traefik itself is up, regardless of whether any app route exists.</li>
+</ol>
+</section>
+
+<!-- ================================================================ -->
+<section id="why">
+<h2>3. Why it is built this way</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Decision</th><th>Reason</th></tr></thead>
+<tbody>
+<tr><td><strong>A separate ALB, not the shared dev ALB</strong></td><td>Ingress groups are a single-cluster construct. Each controller tags its ALBs <code>elbv2.k8s.aws/cluster=&lt;cluster&gt;</code> and manages only ALBs carrying its own tag (verified on both ALBs). So one ALB cannot be shared: the prod controller cannot add rules to dev's ALB, and it cannot register prod pods there. This holds even though both clusters share a VPC. See <code>PROD-SEPARATION-PLAN.md</code> §3.4.</td></tr>
+<tr><td><strong>An in-cluster proxy behind the ALB</strong></td><td>An ALB is hard-capped at <strong>100 target groups, and AWS will not raise it</strong>. With about 100 prototypes plus the prod services, ALB-direct routing is impossible. Traefik needs one target group and fans out without any AWS quota. Do not "simplify away" this hop. See §3.5 of the plan.</td></tr>
+<tr><td><strong>Traefik, not ingress-nginx</strong></td><td>Kubernetes retired ingress-nginx in March 2026, so it gets no security patches. Traefik reads standard <code>networking.k8s.io/v1</code> Ingress, so prototypes migrate by changing one line (<code>ingressClassName: nginx</code> → <code>traefik</code>). This is the OSS <code>traefik/traefik</code> chart, not Traefik Hub.</td></tr>
+<tr><td><strong>Reuse the existing WAF ACL</strong></td><td>Same rule set on both ALBs, with no extra $5/mo. Attached through the <code>wafv2-acl-arn</code> annotation, so it re-attaches automatically if the ALB is ever recreated. The dev ALB's association instead uses a hardcoded ARN in Terraform, which goes stale if that ALB is recreated.</td></tr>
+<tr><td><strong>HTTP only, no host rule</strong></td><td>There is no domain for prod yet, and the existing ACM certificate covers <code>*.genpact.click</code> names that cannot be used here. The ALB is reached by its AWS DNS name, and all requests go to Traefik.</td></tr>
+<tr><td><strong>Only the IAM role is in Terraform</strong></td><td>This matches the dev setup: the controller builds the ALB from Ingress objects. Terraform holds only the IRSA role, which is the part that must exist before the controller can start.</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="inventory">
+<h2>4. Live resources</h2>
+<p class="small muted">As of 2026-11-05. Names with hashes are generated by the controller and change if the ALB is ever recreated. Verify before acting.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Resource</th><th>Name / ID</th><th>Created by</th><th>Notes</th></tr></thead>
+<tbody>
+<tr><td>IAM role</td><td><code>aimw-prod-aws-lb-controller</code></td><td>Terraform: <code>module.aws_lb_controller_prod</code></td><td>Trusts only the prod OIDC provider (<code>…/id/1A63861F07BB54437D7BF1654585B69E</code>) and only <code>kube-system:aws-load-balancer-controller</code></td></tr>
+<tr><td>IAM policy</td><td><code>aimw-prod-aws-lb-controller</code></td><td>Terraform</td><td>Same <code>iam_policy.json</code> as dev</td></tr>
+<tr><td>Helm release</td><td><code>aws-load-balancer-controller</code> in <code>kube-system</code></td><td>Helm</td><td>Chart <code>eks/aws-load-balancer-controller</code> 3.6.1</td></tr>
+<tr><td>Helm release</td><td><code>traefik</code> in <code>traefik</code></td><td>Helm</td><td>Chart <code>traefik/traefik</code> 42.3.0. Namespace labelled <code>elbv2.k8s.aws/pod-readiness-gate-inject=enabled</code></td></tr>
+<tr><td>Ingress</td><td><code>traefik/traefik-alb-frontend</code></td><td>kubectl</td><td>Class <code>alb</code>, group <code>aimw-prod-alb</code>, <code>group.order: 1000</code></td></tr>
+<tr><td>ALB</td><td><code>k8s-aimwprodalb-fd15e61172</code></td><td>LB Controller</td><td>ARN <code>…:loadbalancer/app/k8s-aimwprodalb-fd15e61172/387cb8e3f787a1bb</code>. Subnets <code>subnet-0c3205d7aaae11336</code>, <code>subnet-03232bc66b25d1d9f</code></td></tr>
+<tr><td>Listener</td><td>HTTP :80</td><td>LB Controller</td><td>Rule priority 1: <code>/*</code> → Traefik target group</td></tr>
+<tr><td>Target group</td><td><code>k8s-traefik-traefik-3c649b11b5</code></td><td>LB Controller</td><td>Targets: Traefik pod IPs on :8000. Health check <code>:8080/ping</code>, 15 s. Deregistration delay 30 s</td></tr>
+<tr><td>TargetGroupBinding</td><td><code>traefik/k8s-traefik-traefik-3c649b11b5</code></td><td>LB Controller</td><td>Keeps the target group in sync with Traefik's endpoints</td></tr>
+<tr><td>SG: ALB frontend</td><td><code>sg-0a5c85742534f1be1</code> (<code>k8s-aimwprodalb-889083a635</code>)</td><td>LB Controller</td><td>Inbound TCP 80 from <code>0.0.0.0/0</code></td></tr>
+<tr><td>SG: shared backend</td><td><code>sg-008a7ee262bba2b61</code> (<code>k8s-traffic-aimwprodekscluster-2d4978f8c7</code>)</td><td>LB Controller</td><td>Also attached to the ALB. Used as the source in the rule below</td></tr>
+<tr><td>SG rule on cluster SG</td><td><code>sg-0dc1ddc7d6dcb23e1</code>: TCP 8000–8080 from <code>sg-008a7ee262bba2b61</code></td><td>LB Controller</td><td>Lets the ALB reach the pods (traffic port 8000 and health port 8080). Pod ENIs carry only this cluster SG</td></tr>
+<tr><td>WAF association</td><td><code>aimw-dev-waf</code> → prod ALB</td><td>LB Controller (annotation)</td><td>Do <strong>not</strong> also add this ALB to <code>module.waf</code>'s <code>alb_arns</code></td></tr>
+<tr><td>IngressClasses</td><td><code>alb</code>, <code>traefik</code></td><td>Helm (both charts)</td><td>Neither is the default class</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="files">
+<h2>5. Files and ownership</h2>
+<p>All four files are in <code>tf_files_maestro/</code>, the Terraform root. The repo root holds only <code>DOCS/</code> and the git-ignored <code>certificate/</code> folder.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>File</th><th>What it holds</th><th>Applied with</th></tr></thead>
+<tbody>
+<tr><td><code>main.tf</code>: <code>module "aws_lb_controller_prod"</code></td><td>The controller's IRSA role and policy, reusing <code>modules/aws-lb-controller</code>. Output <code>prod_aws_lb_controller_role_arn</code></td><td><code>terraform apply</code></td></tr>
+<tr><td><code>aws-lb-controller-prod-values.yaml</code></td><td>Cluster name, region, VPC ID, IRSA annotation, 2 replicas, PDB, version notes</td><td><code>helm upgrade --install</code></td></tr>
+<tr><td><code>traefik-prod-values.yaml</code></td><td>2 replicas, spread, PDB, ClusterIP Service, IngressClass, trusted IPs, timeouts</td><td><code>helm upgrade --install</code></td></tr>
+<tr><td><code>traefik-alb-ingress-prod.yaml</code></td><td>The Ingress that makes the controller build the ALB, and every ALB setting (subnets, WAF, health check, timeouts)</td><td><code>kubectl apply</code></td></tr>
+</tbody></table></div>
+<p class="small">Each YAML file starts with a header that has its exact install and verify commands. Keep those headers current when you change versions.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="prereq">
+<h2>6. Prerequisites</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Need</th><th>Check</th><th>If missing</th></tr></thead>
+<tbody>
+<tr><td>AWS CLI v2 on the right account</td><td><code>aws sts get-caller-identity</code> shows account <code>210039345491</code></td><td>Configure your access keys</td></tr>
+<tr><td>kubectl access to prod</td><td><code>kubectl --context prod get nodes</code> lists the prod nodes</td><td>See <a href="#t-unauth">Unauthorized</a> below. You need an EKS access entry with <code>AmazonEKSClusterAdminPolicy</code> at cluster scope</td></tr>
+<tr><td>A <code>prod</code> kube context</td><td><code>kubectl config get-contexts</code></td><td><code>aws eks update-kubeconfig --name aimw-prod-eks-cluster --region us-east-1 --alias prod</code></td></tr>
+<tr><td>Helm 3</td><td><code>helm version</code> (built with v3.22.1)</td><td>See <a href="#helm-install">installing Helm without winget</a></td></tr>
+<tr><td>Terraform ≥ 1.5, initialised</td><td><code>terraform init</code> completes</td><td>Needs read access to the state bucket <code>aimw-dev-terraform-state</code></td></tr>
+<tr><td><code>terraform.tfvars</code></td><td>Present, with <code>environment = "dev"</code> (lowercase)</td><td>Copy <code>terraform.tfvars.example</code>. Ask the team for real values</td></tr>
+</tbody></table></div>
+
+<h3 id="helm-install">Installing Helm without winget</h3>
+<p>On Genpact laptops, Group Policy disables winget ("Enable Windows Package Manager command line interfaces"). Install the official binary into your user folder instead. This needs no admin rights:</p>
+<pre><code>$ProgressPreference = 'SilentlyContinue'
+$ver  = "v3.22.1"
+$dest = "$env:LOCALAPPDATA\Programs\helm"
+$zip  = "$env:TEMP\helm-$ver.zip"
+$sum  = "$env:TEMP\helm-$ver.zip.sha256sum"
+
+Invoke-WebRequest "https://get.helm.sh/helm-$ver-windows-amd64.zip" -OutFile $zip
+Invoke-WebRequest "https://get.helm.sh/helm-$ver-windows-amd64.zip.sha256sum" -OutFile $sum
+$expected = ((Get-Content $sum -Raw).Trim() -split '\s+')[0].ToLower()
+$actual   = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+if ($expected -ne $actual) { throw "Checksum mismatch - do not use this file" }
+
+New-Item -ItemType Directory -Force $dest | Out-Null
+Expand-Archive $zip -DestinationPath "$env:TEMP\helm-$ver" -Force
+Copy-Item "$env:TEMP\helm-$ver\windows-amd64\helm.exe" $dest -Force
+
+$userPath = [Environment]::GetEnvironmentVariable("Path", "User")
+if ($userPath -notlike "*$dest*") { [Environment]::SetEnvironmentVariable("Path", "$userPath;$dest", "User") }
+$env:Path += ";$dest"
+helm version</code></pre>
+<p class="small muted">Save the checksum file to disk and read it back, as above. Reading it with <code>(Invoke-WebRequest …).Content</code> returns raw bytes, so the comparison fails even though the download is fine. If <code>helm</code> is "not recognized" in another terminal, that terminal started before the PATH change: fully restart VS Code, or reload PATH as shown in <a href="#troubleshoot">§10</a>.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="setup">
+<h2>7. Setup, step by step</h2>
+<p>Run everything in PowerShell from <code>tf_files_maestro/</code> (<code>cd tf_files_maestro</code> from the repo root): the Terraform code and every values and manifest file below are there. Every Kubernetes command names <code>--context prod</code> or <code>--kube-context prod</code> explicitly, so nothing can land on dev whatever your current context is. <strong>Paste one command at a time.</strong> Pasting a block can join two lines into one, and a trailing PowerShell backtick breaks if any space follows it.</p>
+
+<div class="step">
+<h3><span class="n">1</span> Create the controller's IAM role (Terraform)</h3>
+<p class="why">The controller authenticates to AWS through IRSA. The role must exist before the controller starts.</p>
+<pre><code>terraform init
+terraform plan '-target=module.aws_lb_controller_prod'</code></pre>
+<div class="expect"><strong>Expect:</strong> <code>Plan: 3 to add, 0 to change, 0 to destroy</code>: the role, the policy and the attachment. In <code>assume_role_policy</code>, confirm the OIDC ID is prod's <code>1A63861F07BB54437D7BF1654585B69E</code>, <strong>not</strong> dev's <code>C5FF95952593EB2B7E51C8F4CC4FD0F0</code>. If the plan shows anything else, stop.</div>
+<pre><code>terraform apply '-target=module.aws_lb_controller_prod'</code></pre>
+<p class="small">The quotes around <code>-target=…</code> are required in PowerShell, which otherwise splits the argument at the dot. The warning that <code>-target</code> is for exceptional use is expected.</p>
+</div>
+
+<div class="step">
+<h3><span class="n">2</span> Install the AWS Load Balancer Controller</h3>
+<pre><code>helm repo add eks https://aws.github.io/eks-charts
+helm repo update
+helm upgrade --install aws-load-balancer-controller eks/aws-load-balancer-controller --kube-context prod --namespace kube-system --version 3.6.1 -f aws-lb-controller-prod-values.yaml</code></pre>
+<pre><code>kubectl --context prod -n kube-system rollout status deploy/aws-load-balancer-controller
+kubectl --context prod -n kube-system logs deploy/aws-load-balancer-controller --tail=30</code></pre>
+<div class="expect"><strong>Expect:</strong> 2 pods running. Logs end with <code>Successfully acquired lease</code> and <code>Starting workers</code> for the <code>ingress</code>, <code>service</code> and <code>targetGroupBinding</code> controllers. The controller makes no AWS calls until an Ingress exists, so IAM is not tested until step 4.</div>
+</div>
+
+<div class="step">
+<h3><span class="n">3</span> Install Traefik</h3>
+<pre><code>helm repo add traefik https://traefik.github.io/charts
+helm repo update
+kubectl --context prod create namespace traefik
+kubectl --context prod label namespace traefik elbv2.k8s.aws/pod-readiness-gate-inject=enabled
+helm upgrade --install traefik traefik/traefik --kube-context prod --namespace traefik --version 42.3.0 -f traefik-prod-values.yaml</code></pre>
+<pre><code>kubectl --context prod -n traefik rollout status deploy/traefik
+kubectl --context prod -n traefik get pods -o wide
+kubectl --context prod -n traefik get svc traefik</code></pre>
+<div class="expect"><strong>Expect:</strong> 2 pods <code>Running</code> on <strong>different nodes</strong>. Service TYPE <strong><code>ClusterIP</code></strong> with only <code>80/TCP</code>. If it says <code>LoadBalancer</code>, stop: AWS is building a second load balancer that bypasses the WAF.</div>
+</div>
+
+<div class="step">
+<h3><span class="n">4</span> Create the ALB</h3>
+<pre><code>kubectl --context prod apply -f traefik-alb-ingress-prod.yaml
+kubectl --context prod -n traefik get ingress traefik-alb-frontend -w</code></pre>
+<div class="expect"><strong>Expect:</strong> ADDRESS fills with <code>k8s-aimwprodalb-….elb.amazonaws.com</code> within about a minute (press Ctrl+C). The controller logs show, in order: SGs created, target group, load balancer, listener, rule, TargetGroupBinding, targets registered, <code>associated WAFv2 webACL</code>, <code>successfully deployed model</code>.</div>
+</div>
+
+<div class="step">
+<h3><span class="n">5</span> Smoke test</h3>
+<p class="why">The ALB needs about 2–3 minutes to provision and publish its DNS name. Wait before the first curl. See the DNS gotcha in <a href="#troubleshoot">§10</a>.</p>
+<pre><code>$alb = kubectl --context prod -n traefik get ingress traefik-alb-frontend -o jsonpath='{.status.loadBalancer.ingress[0].hostname}'
+curl.exe -s -o NUL -w "%{http_code}`n" "http://$alb/"</code></pre>
+<div class="expect"><strong>Expect:</strong> <code>404</code>, with body <code>404 page not found</code>. That is Traefik answering, which proves ALB → WAF → Traefik works. App routes do not exist yet.</div>
+</div>
+
+<div class="step">
+<h3><span class="n">6</span> Restart Traefik to pick up readiness gates</h3>
+<p class="why">The controller injects a readiness gate only into pods created after the target group exists. With the gate, a new Traefik pod is not marked Ready until the ALB reports it healthy, so rolling updates do not drop requests.</p>
+<pre><code>kubectl --context prod -n traefik rollout restart deploy/traefik
+kubectl --context prod -n traefik get pods -o wide</code></pre>
+<div class="expect"><strong>Expect:</strong> READINESS GATES shows <code>1/1</code> on both pods.</div>
+</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="verify">
+<h2>8. Verification checklist</h2>
+<pre><code># ALB state and target health
+aws elbv2 describe-load-balancers --names k8s-aimwprodalb-fd15e61172 --region us-east-1 --query "LoadBalancers[0].State.Code" --output text
+aws elbv2 describe-target-health --region us-east-1 --target-group-arn arn:aws:elasticloadbalancing:us-east-1:210039345491:targetgroup/k8s-traefik-traefik-3c649b11b5/047098d434d3d4af --query "TargetHealthDescriptions[].[Target.Id,TargetHealth.State]" --output text
+
+# WAF attached
+aws wafv2 get-web-acl-for-resource --region us-east-1 --resource-arn arn:aws:elasticloadbalancing:us-east-1:210039345491:loadbalancer/app/k8s-aimwprodalb-fd15e61172/387cb8e3f787a1bb --query "WebACL.Name" --output text
+
+# Dev untouched
+kubectl --context dev get ingress -A
+aws elbv2 describe-load-balancers --names k8s-aimwcommonalb-6d09274ae9 --region us-east-1 --query "LoadBalancers[0].State.Code" --output text</code></pre>
+<div class="table-wrap"><table>
+<thead><tr><th>Check</th><th>Healthy result</th></tr></thead>
+<tbody>
+<tr><td>ALB state</td><td><code>active</code></td></tr>
+<tr><td>Target health</td><td>Every Traefik pod IP <code>healthy</code></td></tr>
+<tr><td>WAF</td><td><code>aimw-dev-waf</code></td></tr>
+<tr><td><code>curl http://&lt;alb-dns&gt;/</code></td><td><code>404 page not found</code> from Traefik</td></tr>
+<tr><td>Traefik Service</td><td><code>ClusterIP</code></td></tr>
+<tr><td>Dev ALB</td><td><code>active</code>, listeners 80 and 443 unchanged</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="gotchas">
+<h2>9. Settings you must not change</h2>
+<p>Each of these looks like it could be "simplified", and each breaks something. The reason is also written next to the setting in its file.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Setting</th><th>Where</th><th>Change it and…</th><th></th></tr></thead>
+<tbody>
+<tr><td><code>group.name: aimw-prod-alb</code></td><td>ingress YAML</td><td>Every prod <code>alb</code>-class Ingress must use it. A prod Ingress copied from dev with <code>aimw-common-alb</code> does not join dev's ALB. It silently builds a <strong>separate prod ALB</strong> with no WAF and an unpredictable DNS name, and its service is unreachable through the real prod ALB.</td><td><span class="sev high">high</span></td></tr>
+<tr><td><code>service.spec.type: ClusterIP</code></td><td>traefik values</td><td>The chart's default <code>LoadBalancer</code> creates a second AWS load balancer that skips the WAF. Note the key is <code>service.spec.type</code>, not <code>service.type</code>.</td><td><span class="sev high">high</span></td></tr>
+<tr><td><code>wafv2-acl-arn</code> annotation <em>only</em></td><td>ingress YAML</td><td>Adding the prod ALB to <code>module.waf</code>'s <code>alb_arns</code> as well gives the association two owners, and they fight.</td><td><span class="sev med">med</span></td></tr>
+<tr><td>Traefik <code>idleTimeout: 310s</code> &gt; ALB idle 300 s</td><td>both files</td><td>If Traefik closes idle keep-alive connections before the ALB does, the ALB reuses dead connections: intermittent <code>502</code>s. Raise both together.</td><td><span class="sev med">med</span></td></tr>
+<tr><td><code>readTimeout: 300s</code></td><td>traefik values</td><td>Traefik v3 defaults to 60 s for reading the whole request, which cuts off slow 10 MB uploads.</td><td><span class="sev low">low</span></td></tr>
+<tr><td><code>requestAcceptGraceTimeout 30s</code> + <code>graceTimeOut 25s</code> &lt; <code>terminationGracePeriodSeconds 60</code></td><td>traefik values</td><td>If the grace period is shorter than the two timeouts together, the kubelet kills Traefik mid-drain and in-flight requests fail. The 30 s also matches the ALB deregistration delay.</td><td><span class="sev low">low</span></td></tr>
+<tr><td><code>region</code> and <code>vpcId</code> set explicitly</td><td>LBC values</td><td>Prod nodes set IMDS hop limit 1, so pods cannot look these up and the controller crash-loops.</td><td><span class="sev med">med</span></td></tr>
+<tr><td>ServiceAccount name <code>aws-load-balancer-controller</code></td><td>LBC values</td><td>The IAM trust policy names this exact SA. If it differs, the role does not bind and the controller gets <code>AccessDenied</code> or <code>WebIdentityErr</code>.</td><td><span class="sev med">med</span></td></tr>
+<tr><td><code>alb.ingress.kubernetes.io/subnets</code></td><td>ingress YAML</td><td>The public subnets have no <code>kubernetes.io/role/elb</code> tag, so subnet discovery is unreliable. They are named explicitly, the same two subnets as the dev ALB.</td><td><span class="sev low">low</span></td></tr>
+<tr><td><code>forwardedHeaders.trustedIPs</code> = public subnets</td><td>traefik values</td><td>Widening it to <code>0.0.0.0/0</code> lets clients spoof <code>X-Forwarded-For</code>, which defeats per-IP logic in apps.</td><td><span class="sev low">low</span></td></tr>
+<tr><td><code>isDefaultClass: false</code></td><td>traefik values</td><td>Two classes exist. An Ingress without <code>ingressClassName</code> should fail visibly rather than silently pick a controller.</td><td><span class="sev low">low</span></td></tr>
+</tbody></table></div>
+<p class="small muted">IAM policy note: the upstream v3.6.1 policy is identical to <code>modules/aws-lb-controller/iam_policy.json</code>, except for two IPAM-pool actions (<code>ec2:DescribeIpamPools</code>, <code>elasticloadbalancing:ModifyIpPools</code>) that nothing here uses. Add them before using the <code>ipam-pools</code> annotation. The policy file is shared with dev, so changing it changes dev's role too.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="troubleshoot">
+<h2>10. Troubleshooting</h2>
+<p class="small muted">Every row below was hit during the 2026-11-05 build.</p>
+<div class="table-wrap"><table>
+<thead><tr><th>Symptom</th><th>Cause</th><th>Fix</th></tr></thead>
+<tbody>
+<tr id="t-unauth"><td><code>kubectl</code> on prod: <code>You must be logged in to the server (Unauthorized)</code>, although your access entry exists with cluster admin</td><td>Your IAM user was deleted and recreated. Access entries bind to the principal's internal ID, not just the ARN, so the old entry no longer matches. The authenticator log in <code>/aws/eks/aimw-prod-eks-cluster/cluster</code> shows <code>identity is not mapped</code>.</td><td>Delete and recreate the entry:
+<pre><code>$arn = "arn:aws:iam::210039345491:user/&lt;you&gt;"
+aws eks delete-access-entry --cluster-name aimw-prod-eks-cluster --principal-arn $arn --region us-east-1
+aws eks create-access-entry --cluster-name aimw-prod-eks-cluster --principal-arn $arn --type STANDARD --region us-east-1
+aws eks associate-access-policy --cluster-name aimw-prod-eks-cluster --principal-arn $arn --region us-east-1 --policy-arn arn:aws:eks::aws:cluster-access-policy/AmazonEKSClusterAdminPolicy --access-scope type=cluster</code></pre>
+Compare <code>aws iam get-user</code> CreateDate with the entry's <code>createdAt</code> to confirm. If the entry is older than the user, it is stale.</td></tr>
+<tr><td><code>kubectl</code>: <code>dial tcp 10.0.x.y:443: i/o timeout</code></td><td>Network path, not auth. From inside the VPC, the API resolves to private ENIs that need an SG rule.</td><td>Your source SG must be in <code>api_access_security_group_ids</code> (<code>modules/eks-prod</code>)</td></tr>
+<tr><td><code>winget</code>: "disabled by Group Policy"</td><td>Corporate policy</td><td>Install Helm from the zip (<a href="#helm-install">§6</a>)</td></tr>
+<tr><td><code>helm</code>: "not recognized as the name of a cmdlet"</td><td>The terminal started before PATH was updated</td><td><code>$env:Path = [Environment]::GetEnvironmentVariable("Path","Machine") + ";" + [Environment]::GetEnvironmentVariable("Path","User")</code>, or fully restart VS Code</td></tr>
+<tr><td><code>helm repo add</code>: "requires 2 arguments"</td><td>Paste joined two commands into one line</td><td>Paste one command at a time</td></tr>
+<tr><td><code>terraform plan</code> prompts <code>var.budget_alert_email</code></td><td>No <code>terraform.tfvars</code></td><td>Press Ctrl+C (the prompt holds the state lock). Create the tfvars (<code>environment</code> defaults to <code>"dev"</code>, matching the live <code>Tag_Environment</code>). For a <code>-target</code> run only, placeholder values for budget, email and webhook are fine because the target does not read them. Never use placeholders for an untargeted apply.</td></tr>
+<tr><td><code>Error acquiring the state lock … 412 PreconditionFailed</code></td><td>A previous plan was interrupted and left its lock. Check <code>Who:</code> in the message.</td><td>If it is yours and no <code>terraform</code> process is running (<code>Get-Process terraform</code>), run <code>terraform force-unlock &lt;ID&gt;</code>. Never force-unlock someone else's lock without asking them.</td></tr>
+<tr><td><code>terraform plan</code>: "Invalid target module"</td><td>PowerShell split <code>-target=module.x</code></td><td>Quote it: <code>'-target=module.aws_lb_controller_prod'</code></td></tr>
+<tr><td><code>curl</code> returns <code>000</code> / "Could not resolve host", but ALB is <code>active</code> and targets healthy</td><td>The first lookup happened seconds after the ALB was created, before its DNS name was published. Your resolver cached the "does not exist" answer.</td><td><code>ipconfig /flushdns</code>, or wait about 5 minutes. To test immediately: resolve via <code>Resolve-DnsName &lt;alb-dns&gt; -Server 8.8.8.8</code>, then <code>curl.exe --resolve "&lt;alb-dns&gt;:80:&lt;ip&gt;" http://&lt;alb-dns&gt;/</code></td></tr>
+<tr><td>Ingress ADDRESS stays empty</td><td>The controller failed an AWS call</td><td><code>kubectl --context prod -n traefik describe ingress traefik-alb-frontend</code> (events) and the controller logs. Look for <code>AccessDenied</code> (IRSA or trust policy), subnet errors, or WAF errors</td></tr>
+<tr><td>Targets <code>unhealthy</code> / <code>503</code></td><td>Health check cannot reach <code>:8080/ping</code></td><td>Check that the cluster SG <code>sg-0dc1ddc7d6dcb23e1</code> still has the 8000–8080 rule from <code>sg-008a7ee262bba2b61</code>, and that the Traefik pods are Ready</td></tr>
+<tr><td>Intermittent <code>502</code> under load</td><td>Traefik idle timeout dropped below the ALB's 300 s</td><td>Restore <code>idleTimeout: 310s</code></td></tr>
+<tr><td>App route returns Traefik <code>404</code></td><td>No matching Ingress, or wrong class</td><td>The app's Ingress needs <code>ingressClassName: traefik</code>, and no <code>host:</code> (or the ALB DNS name as host) while there is no domain</td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="day2">
+<h2>11. Day-2 operations</h2>
+
+<h3>Route an app or prototype through Traefik</h3>
+<pre><code>apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: prototype-&lt;id&gt;-ingress
+  namespace: agent
+spec:
+  ingressClassName: traefik      # was: nginx (on the dev cluster)
+  rules:
+  - http:                        # no host until prod has a domain
+      paths:
+      - path: /&lt;id&gt;
+        pathType: Prefix
+        backend:
+          service:
+            name: prototype-&lt;id&gt;
+            port:
+              number: 80</code></pre>
+<p>nginx annotations do not carry over. The one the prototype template uses, <code>proxy-body-size: 10m</code>, becomes a Traefik <code>Buffering</code> middleware referenced from the Ingress:</p>
+<pre><code>apiVersion: traefik.io/v1alpha1
+kind: Middleware
+metadata:
+  name: body-10m
+  namespace: agent
+spec:
+  buffering:
+    maxRequestBodyBytes: 10485760
+---
+# on the Ingress:
+metadata:
+  annotations:
+    traefik.ingress.kubernetes.io/router.middlewares: agent-body-10m@kubernetescrd</code></pre>
+<p class="small muted">The other nginx equivalents (timeouts, <code>rewrite-target</code> for docling, buffer sizes for Keycloak) are mapped in <code>PROD-SEPARATION-PLAN.md</code> §3.5.</p>
+
+<h3>Put a prod service directly on the ALB</h3>
+<p>This works the same way as on dev: an <code>ingressClassName: alb</code> Ingress with <code>group.name: aimw-prod-alb</code> and a <code>group.order</code> below 1000, so it is evaluated before the Traefik catch-all. Each such service costs one of the ALB's 100 target groups. Prefer routing through Traefik unless the service needs ALB-level features.</p>
+
+<h3>Add HTTPS when a domain exists</h3>
+<ol>
+  <li>Request an ACM certificate for the domain in us-east-1 and validate it through DNS.</li>
+  <li>In <code>traefik-alb-ingress-prod.yaml</code>, add:
+<pre><code>alb.ingress.kubernetes.io/certificate-arn: &lt;cert-arn&gt;
+alb.ingress.kubernetes.io/listen-ports: '[{"HTTP":80},{"HTTPS":443}]'
+alb.ingress.kubernetes.io/ssl-redirect: "443"</code></pre>
+  Optionally add <code>host: &lt;domain&gt;</code> to the rule.</li>
+  <li><code>kubectl --context prod apply -f traefik-alb-ingress-prod.yaml</code>. The controller adds the 443 listener in place, and the ALB DNS name does not change.</li>
+  <li>Point the domain's CNAME at the ALB DNS name.</li>
+</ol>
+
+<h3>Restrict who can reach the ALB (until HTTPS exists)</h3>
+<pre><code>alb.ingress.kubernetes.io/inbound-cidrs: &lt;corporate-egress-cidr&gt;,&lt;other-cidr&gt;</code></pre>
+<p class="small">The controller rewrites the frontend SG <code>sg-0a5c85742534f1be1</code> to match. Do not edit that SG by hand: the controller reverts it.</p>
+
+<h3>Upgrade the charts</h3>
+<ul>
+  <li><strong>LB Controller:</strong> check the release notes for Kubernetes support and IAM changes. Diff upstream <code>docs/install/iam_policy.json</code> for the new tag against <code>modules/aws-lb-controller/iam_policy.json</code>, which dev shares. Then bump <code>--version</code> in the values header and run the same <code>helm upgrade --install</code>.</li>
+  <li><strong>Traefik:</strong> read the chart's breaking-changes notes, because majors bump often. Run <code>helm diff</code> or <code>helm template</code> first. Run the same <code>helm upgrade --install</code>. The PDB and readiness gates keep one pod serving during the rollout.</li>
+  <li>After either upgrade, rerun the <a href="#verify">§8 checklist</a>.</li>
+</ul>
+
+<h3>Tear down (order matters)</h3>
+<ol>
+  <li><code>kubectl --context prod delete -f traefik-alb-ingress-prod.yaml</code>. <strong>Wait</strong> until the ALB, target group and controller SGs are gone from AWS.</li>
+  <li><code>helm --kube-context prod uninstall traefik -n traefik</code></li>
+  <li><code>helm --kube-context prod uninstall aws-load-balancer-controller -n kube-system</code></li>
+  <li>Optionally remove <code>module.aws_lb_controller_prod</code> from <code>main.tf</code> and apply.</li>
+</ol>
+<div class="callout bad"><strong>Never uninstall the controller first.</strong> The ALB, target group and SGs would be orphaned and keep billing. The Ingress and TargetGroupBinding would also hang on finalizers that nothing can clear.</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="open">
+<h2>12. Open items</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Item</th><th>Why it matters</th><th></th></tr></thead>
+<tbody>
+<tr><td>Domain + ACM certificate + HTTPS listener</td><td>Traffic is plain HTTP today</td><td><span class="sev high">before real users</span></td></tr>
+<tr><td>Restrict <code>inbound-cidrs</code> or add HTTPS</td><td>The ALB is open to the internet on 80</td><td><span class="sev med">soon</span></td></tr>
+<tr><td>Deploy prod apps with <code>ingressClassName: traefik</code>. Change the pipeline's <code>app-manifest.yaml</code> for the prod cluster</td><td>Nothing is routed yet; everything returns 404</td><td><span class="sev med">next</span></td></tr>
+<tr><td>Prove the nginx annotation equivalents (body size, timeouts, docling rewrite, Keycloak buffers)</td><td>Prerequisite for migrating dev off retired ingress-nginx</td><td><span class="sev low">planned</span></td></tr>
+<tr><td>Human EKS access entries in Terraform</td><td>Today only the utility role's entry is in Terraform. Personal entries are made by hand and go stale when users are recreated</td><td><span class="sev low">hygiene</span></td></tr>
+<tr><td>Enable ALB access logs (<code>access_logs.s3.*</code> load-balancer attribute)</td><td>No request logs for prod yet. The bucket <code>aimw-dev-s3-alb-logs-…</code> exists</td><td><span class="sev low">hygiene</span></td></tr>
+<tr><td>Separate prod WAF web ACL</td><td>Optional. Shared rules are acceptable per the plan (+$5/mo)</td><td><span class="sev low">optional</span></td></tr>
+</tbody></table></div>
+</section>
+
+<!-- ================================================================ -->
+<section id="refs">
+<h2>13. Related docs</h2>
+<div class="table-wrap"><table>
+<thead><tr><th>Doc</th><th>Read it for</th></tr></thead>
+<tbody>
+<tr><td><code>DOCS/AIMW-INFRA-KT.html</code></td><td>The whole platform: both clusters, data tier, IAM, SG matrix, what Terraform does not manage</td></tr>
+<tr><td><code>DOCS/PROD-SEPARATION-PLAN.md</code> §3.4–3.5</td><td>Why prod cannot share the ALB, the 100-target-group ceiling, why Traefik, and the nginx → Traefik annotation map</td></tr>
+<tr><td><code>DOCS/CRITICAL-KNOWLEDGE-AND-GOTCHAS.md</code></td><td>Cross-cutting rules, including the cluster-SG-not-node-SG rule that also governs ALB → pod traffic</td></tr>
+<tr><td><code>modules/eks-prod/main.tf</code> header</td><td>The prod cluster's build checklist</td></tr>
+<tr><td><code>cluster-autoscaler-prod-values.yaml</code></td><td>The other Helm release on the prod cluster</td></tr>
+</tbody></table></div>
+<p class="small muted">Maintainers: when you change a version, timeout or annotation, update the YAML file header and this page together. Live IDs in §4 change if the ALB is recreated.</p>
+</section>
+
+</main>
+</div>
+
+<script>
+(function () {
+  // ---------- theme ----------
+  var root = document.documentElement;
+  try { var saved = localStorage.getItem('aimw-kt-theme'); if (saved) root.setAttribute('data-theme', saved); } catch (e) {}
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var dark = root.getAttribute('data-theme') === 'dark' ||
+      (!root.getAttribute('data-theme') && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    var next = dark ? 'light' : 'dark';
+    root.setAttribute('data-theme', next);
+    try { localStorage.setItem('aimw-kt-theme', next); } catch (e) {}
+  });
+
+  // ---------- TOC highlight ----------
+  var links = Array.prototype.slice.call(document.querySelectorAll('nav.toc a'));
+  if ('IntersectionObserver' in window) {
+    var obs = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (en.isIntersecting) {
+          links.forEach(function (a) { a.classList.toggle('active', a.getAttribute('href') === '#' + en.target.id); });
+        }
+      });
+    }, { rootMargin: '-20% 0px -70% 0px' });
+    document.querySelectorAll('main section').forEach(function (s) { obs.observe(s); });
+  }
+})();
+</script>
+</body>
+</html>
